@@ -115,16 +115,16 @@ def format_question_code_blocks(text: str) -> str:
     return text
 
 
-def _call_groq_mcq_batch(client, model: str, skills_str: str, count: int) -> List[LLMMCQResponse]:
+def _call_groq_mcq_batch(client, model: str, skills_str: str, count: int, max_tokens: int = 950, max_batch: int = 3) -> List[LLMMCQResponse]:
     """Fetches high-quality blind screening MCQs from Groq in a single fast call (~2-3s) respecting 1000 OTPM limit."""
-    safe_count = min(count, 5)
+    safe_count = min(count, max_batch)
     prompt = (
         f"Generate exactly {safe_count} distinct multiple-choice questions evaluating technical aptitude in: [{skills_str}].\n"
-        f"Difficulty: Fundamental / Technical screening. Exactly 4 options each.\n"
+        f"Difficulty: Mid-to-Senior Practical Engineering (code tracing, subtle bug spotting, concurrency/async pitfalls, edge cases, complexity trade-offs, and production system/API/DB failure modes — NO trivial 1-line syntax trivia). Exactly 4 plausible, well-crafted options each.\n"
         f"STRICT BLIND SCREENING RULES:\n"
         f"1. Do NOT mention, prefix, or leak the skill name, language name, framework name, or topic name in the question text or options (e.g. NEVER write '[Python]', '[FastAPI]', 'In React...', 'Which SQL clause...', 'Consider the following C++ code').\n"
         f"2. The candidate must deduce the answer purely from code snippets, technical logic, realistic architectural scenarios, or algorithmic principles.\n"
-        f"3. MULTI-LINE CODE FORMATTING: If including a code snippet in the question, format each programming statement on its OWN SEPARATE LINE inside markdown code fences ``` with clean indentation. Never collapse multiple code statements into a single line.\n"
+        f"3. MULTI-LINE CODE FORMATTING: If including a code snippet, keep it compact (3-6 lines max) with each statement on its OWN SEPARATE LINE inside ``` fences. Keep options under 12 words.\n"
         f"4. NEVER include options, answer choices, or the expected output inside the 'question' field! The 'question' field must ONLY contain the problem description and any code to evaluate. All 4 choices must ONLY be in the 'options' list. Never output the expected result or option choices inside the question text or in backticks at the end of the question.\n"
         f"5. Return strict JSON with key 'questions' containing exactly {safe_count} question objects.\n"
         f"Each object must have:\n"
@@ -136,13 +136,13 @@ def _call_groq_mcq_batch(client, model: str, skills_str: str, count: int) -> Lis
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a senior technical interviewer creating blind technical screening MCQs. Never mention or prefix the tested skill name in question text or options. Always format code snippets across separate lines with clean newlines inside ``` markdown blocks. Concise options with no letter prefixes. Output strict valid JSON only.",
+                    "content": "You are a staff/principal software engineer creating blind mid-to-senior technical screening MCQs. Ask realistic debugging, code-tracing, concurrency, performance, and system-design trade-off questions with strong distractors—never trivial definitions. Never mention or prefix the tested skill name in question text or options. Always format code snippets across separate lines with clean newlines inside ``` markdown blocks. Output strict valid JSON only.",
                 },
                 {"role": "user", "content": prompt},
             ],
             model=model,
-            temperature=0.25,
-            max_tokens=850,
+            temperature=0.35,
+            max_tokens=max_tokens,
             response_format={"type": "json_object"},
         )
         content = resp.choices[0].message.content or "{}"
@@ -188,19 +188,27 @@ def generate_mcq_questions(skills: List[str], count: int = 20) -> List[dict]:
     if groq_api_key:
         try:
             from groq import Groq
-            client = Groq(api_key=groq_api_key)
-            model = "qwen/qwen3.8-27b"
-            # Generate in five-question batches to stay within the model's
-            # output-token budget while still producing all 20 requested MCQs.
-            max_batches = (count + 4) // 5
-            for _ in range(max_batches):
-                remaining = count - len(collected_mcqs)
-                if remaining <= 0:
+            client = Groq(api_key=groq_api_key, max_retries=0, timeout=25.0)
+            # 1) Primary fast batch from Qwen (respects Groq's 1000 OTPM free-tier limit)
+            qwen_batch = _call_groq_mcq_batch(client, "qwen/qwen3.8-27b", skills_str, count=min(3, count), max_tokens=950, max_batch=3)
+            if qwen_batch:
+                collected_mcqs.extend(qwen_batch[:count])
+
+            # 2) Fill all remaining MCQs live using higher-quota Groq models so 20/20 are AI-generated
+            for topup_model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
+                for _ in range(4):
+                    remaining = count - len(collected_mcqs)
+                    if remaining <= 0:
+                        break
+                    batch = _call_groq_mcq_batch(
+                        client, topup_model, skills_str,
+                        count=min(5, remaining), max_tokens=4096, max_batch=5
+                    )
+                    if not batch:
+                        break
+                    collected_mcqs.extend(batch[:remaining])
+                if len(collected_mcqs) >= count:
                     break
-                batch = _call_groq_mcq_batch(client, model, skills_str, count=min(5, remaining))
-                if not batch:
-                    break
-                collected_mcqs.extend(batch[:remaining])
         except Exception as groq_err:
             print(f"[Groq MCQ Error] {groq_err}", flush=True)
 

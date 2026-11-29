@@ -50,12 +50,12 @@ def extract_button_tags(content: str):
 
 def check_buttons():
     print("=" * 80)
-    print("CHECK 1: Universal rounded-full utility on all <button> elements")
+    print("CHECK 1: Button Styling (TE Hardware zero-rounded-full in static/index.html; rounded-full in frontend/)")
     print("=" * 80)
 
-    files = [os.path.join(PROJECT_ROOT, "static", "index.html")] + sorted(
-        glob.glob(os.path.join(PROJECT_ROOT, "frontend", "src", "components", "*.jsx"))
-    )
+    static_file = os.path.join(PROJECT_ROOT, "static", "index.html")
+    jsx_files = sorted(glob.glob(os.path.join(PROJECT_ROOT, "frontend", "src", "components", "*.jsx")))
+    files = [static_file] + jsx_files
 
     total_buttons = 0
     passed_buttons = 0
@@ -66,9 +66,10 @@ def check_buttons():
         with open(fpath, "r", encoding="utf-8") as f:
             content = f.read()
 
+        is_static_te = os.path.abspath(fpath) == os.path.abspath(static_file)
         btns = extract_button_tags(content)
         total_buttons += len(btns)
-        print(f"File: {rel_path} ({len(btns)} buttons)")
+        print(f"File: {rel_path} ({len(btns)} buttons, mode={'TE-zero-pill' if is_static_te else 'legacy-rounded-full'})")
 
         for start_pos, end_pos, tag in btns:
             line_no = content[:start_pos].count("\n") + 1
@@ -79,27 +80,29 @@ def check_buttons():
             else:
                 preview = cleaned_tag
 
-            if has_rounded_full:
+            ok = (not has_rounded_full) if is_static_te else has_rounded_full
+            if ok:
                 passed_buttons += 1
                 print(f"  [PASS] line {line_no:4d}: {preview}")
             else:
+                reason = "FORBIDDEN rounded-full in TE Hardware shell" if is_static_te else "MISSING rounded-full"
                 violations.append({
                     "file": rel_path,
                     "line": line_no,
                     "tag": cleaned_tag
                 })
-                print(f"  [FAIL] line {line_no:4d}: MISSING rounded-full\n         Tag: {cleaned_tag}")
+                print(f"  [FAIL] line {line_no:4d}: {reason}\n         Tag: {cleaned_tag}")
 
     print("-" * 80)
     print(f"Total buttons inspected: {total_buttons}")
-    print(f"Buttons with rounded-full: {passed_buttons}")
-    print(f"Buttons VIOLATING rounded-full: {len(violations)}")
+    print(f"Buttons passing check:   {passed_buttons}")
+    print(f"Buttons VIOLATING rule:  {len(violations)}")
     print("=" * 80 + "\n")
     return {
         "total": total_buttons,
         "passed": passed_buttons,
         "violations": violations,
-        "success": len(violations) == 0,
+        "success": len(violations) == 0 and total_buttons > 0,
     }
 
 
@@ -323,7 +326,7 @@ def main():
     print("#" * 80)
     print("   CHALLENGER 2 FINAL SUMMARY")
     print("#" * 80)
-    print(f"Check 1 (Universal rounded-full buttons): {'PASS' if r1['success'] else 'FAIL (VIOLATIONS DETECTED)'}")
+    print(f"Check 1 (Button styling TE / legacy):   {'PASS' if r1['success'] else 'FAIL (VIOLATIONS DETECTED)'}")
     print(f"Check 2 (Zero emojis regex scan):         {'PASS' if r2['success'] else 'FAIL (EMOJIS FOUND)'}")
     print(f"Check 3 (Invariant 5 Throw Guard):        {'PASS' if r3['success'] else 'FAIL'}")
     print(f"Check 4 (Invariant 6 Tailwind version):   {'PASS' if r4['success'] else 'FAIL'}")

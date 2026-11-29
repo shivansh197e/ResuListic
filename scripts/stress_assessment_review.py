@@ -386,14 +386,29 @@ def test_frontend_fallback_benchmark_dataset():
     assert "time_complexity: 'O(N²)'" in content or 'time_complexity: "O(N²)"' in content
     assert "time_complexity: 'O(N² · K)'" in content or 'time_complexity: "O(N² · K)"' in content
 
-    # Verify static/index.html contains BENCHMARK_25_REVIEW with 25 questions
+    # Verify static/index.html contains BENCHMARK_25_REVIEW with 25 questions (qi/ci builders or q_index literals)
     html_path = os.path.join(PROJECT_ROOT, "static", "index.html")
     with open(html_path, "r", encoding="utf-8") as f:
         html_content = f.read()
 
-    assert "const BENCHMARK_25_REVIEW = [" in html_content, "Missing BENCHMARK_25_REVIEW in static/index.html"
+    marker = "const BENCHMARK_25_REVIEW = ["
+    assert marker in html_content, "Missing BENCHMARK_25_REVIEW in static/index.html"
+    start_idx = html_content.index(marker)
+    end_idx = html_content.index("];", start_idx)
+    review_block = html_content[start_idx:end_idx + 2]
+
     for i in range(25):
-        assert f"q_index: {i}" in html_content, f"Missing q_index {i} in static/index.html BENCHMARK_25_REVIEW"
+        has_q_idx = (
+            f"q_index: {i}" in review_block
+            or f"qi({i}," in review_block
+            or f"ci({i}," in review_block
+        )
+        assert has_q_idx, f"Missing question index {i} in static/index.html BENCHMARK_25_REVIEW"
+
+    for title in ["Two Sum", "Valid Parentheses", "Maximum Subarray", "Longest Palindrom", "Word Break"]:
+        assert title in review_block, f"Coding challenge '{title}' missing from static/index.html BENCHMARK_25_REVIEW"
+    for cx in ["'O(N)'", "'O(N²)'", "'O(N² · K)'"]:
+        assert cx in review_block, f"Complexity {cx} missing from static/index.html BENCHMARK_25_REVIEW"
 
     print(" [PASS] Frontend canonical datasets verified in benchmarkSolutions.js and static/index.html.")
 

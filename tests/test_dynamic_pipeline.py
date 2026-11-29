@@ -216,24 +216,25 @@ class TestDynamicPipelineRemediation(unittest.TestCase):
     # ── R2: Frontend Dynamic Chaining & Standardization Tests ───────────────
 
     def test_r2_01_static_index_dynamic_chaining(self):
-        """R2: static/index.html does not hardcode Frontend Web Development in predictSalary call."""
+        """R2: static/index.html sequentially chains predictDomain -> predictSalary via primary_domain."""
         html_path = os.path.join(REPO_ROOT, "static", "index.html")
         with open(html_path, "r", encoding="utf-8") as f:
             html = f.read()
 
-        # Check ResultDashboard section
+        # Check Stage 4 prediction chaining
         self.assertIn("api.predictDomain", html)
         self.assertIn("api.predictSalary", html)
 
         # Ensure Promise.all concurrent dispatch with hardcoded domain is eliminated
         self.assertNotIn(
-            "Promise.all([\n            api.predictDomain",
+            "Promise.all",
             html,
-            "Promise.all with hardcoded parallel dispatch must be replaced by sequential chaining"
+            "Promise.all parallel dispatch must not replace sequential domain->salary chaining"
         )
-        # Ensure predictSalary receives primaryDomain
-        self.assertIn("domain: primaryDomain", html)
-        self.assertIn("const primaryDomain = domainRes?.primary_domain", html)
+        # Ensure predictSalary receives primary_domain from predictDomain result
+        self.assertIn("await api.predictDomain", html)
+        self.assertIn("await fetchSalary", html)
+        self.assertIn("S.domainData?.primary_domain", html)
 
     def test_r2_02_frontend_components_parity(self):
         """R2: frontend/src/components/ResultDashboard.jsx has dynamic chaining parity."""
@@ -337,14 +338,15 @@ class TestDynamicPipelineRemediation(unittest.TestCase):
             )
 
     def test_r3_03_zero_score_handling_in_frontend(self):
-        """R3: Quiz handleSubmit does not convert 0 score to 94 due to falsy check."""
+        """R3: Stage 4 metrics do not convert 0 score to 94 via falsy || check."""
         html_path = os.path.join(REPO_ROOT, "static", "index.html")
         with open(html_path, "r", encoding="utf-8") as f:
             html = f.read()
 
-        # Assert undefined check instead of falsy check
-        self.assertIn("score_percentage: res.score !== undefined ? res.score : 94", html)
-        self.assertNotIn("score_percentage: res.score || 94", html)
+        # Assert nullish coalescing check instead of falsy || check
+        self.assertIn("results.score ?? results.score_percentage ?? DEF.score", html)
+        self.assertNotIn("res.score || 94", html)
+        self.assertNotIn("results.score || 94", html)
 
     # ── R4: End-to-End Live Workflow Integration ────────────────────────────
 

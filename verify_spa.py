@@ -53,7 +53,13 @@ def get_db():
     uri = os.getenv("MONGODB_URI") or os.getenv("MONGO_URI")
     if not uri:
         raise RuntimeError("MONGODB_URI not found in environment or .env file.")
-    client = MongoClient(uri)
+    kwargs = {"serverSelectionTimeoutMS": 5000, "connectTimeoutMS": 5000}
+    try:
+        import certifi
+        kwargs["tlsCAFile"] = certifi.where()
+    except ImportError:
+        pass
+    client = MongoClient(uri, **kwargs)
     return client.resulistic_db
 
 
@@ -542,73 +548,53 @@ def run_tier_4_real_world_invariants(mock_mcqs, client: TestClient, db) -> Dict[
 
     # T4.2: Invariant 1: 1000ms Upload Fallback Timer
     print("\n -> [T4.2] Verifying Invariant 1: 1000ms Upload Fallback Timer (setTimeout, 1000)...")
-    up_code = get_component_source("UploadResume.jsx") or get_component_source("UploadSection.jsx")
-    if not up_code:
-        st_path = os.path.join(PROJECT_ROOT, "static", "index.html")
-        if os.path.exists(st_path):
-            with open(st_path, "r", encoding="utf-8") as f:
-                up_code = f.read()
-    assert len(up_code) > 0, "Upload component source not found"
-    assert "1000" in up_code and "setTimeout" in up_code, "Upload component missing 1000ms setTimeout fallback"
-    print("     [OK] Invariant 1 verified: Upload component enforces 1000ms fallback timer.")
+    st_path = os.path.join(PROJECT_ROOT, "static", "index.html")
+    assert os.path.exists(st_path), "static/index.html not found"
+    with open(st_path, "r", encoding="utf-8") as f:
+        st_code = f.read()
+    assert "1000" in st_code and "setTimeout" in st_code, "static/index.html missing 1000ms setTimeout fallback"
+    print("     [OK] Invariant 1 verified: static/index.html enforces 1000ms fallback timer.")
     results["T4.2_invariant_1000ms_upload_timer"] = True
 
-    # T4.3: Invariant 2: SESSION_ALPHA_099 2-Question Fallback
-    print("\n -> [T4.3] Verifying Invariant 2: SESSION_ALPHA_099 2-Question Fallback Session...")
-    quiz_code = get_component_source("Quiz.jsx") or get_component_source("AssessmentEngine.jsx")
-    st_path = os.path.join(PROJECT_ROOT, "static", "index.html")
-    st_code = ""
-    if os.path.exists(st_path):
-        with open(st_path, "r", encoding="utf-8") as f:
-            st_code = f.read()
-    combined_q = f"{quiz_code}\n{st_code}"
-    assert len(combined_q.strip()) > 0, "Quiz component source not found"
-    assert "SESSION_ALPHA_099" in combined_q, "Quiz missing SESSION_ALPHA_099 fallback session"
-    assert "Which hook is used to manage state" in combined_q, "Quiz missing React hook fallback question"
-    assert ("Question 1 of 2" in combined_q or ("Question" in combined_q and "totalQuestions" in combined_q))
-    print("     [OK] Invariant 2 verified: SESSION_ALPHA_099 2-question fallback present.")
+    # T4.3: Invariant 2: SESSION_ALPHA_099 Fallback
+    print("\n -> [T4.3] Verifying Invariant 2: SESSION_ALPHA_099 Fallback Session...")
+    assert "SESSION_ALPHA_099" in st_code, "static/index.html missing SESSION_ALPHA_099 fallback session"
+    assert "Which hook is used to manage state" in st_code, "static/index.html missing React hook fallback question"
+    assert ("Question" in st_code and "total" in st_code), "static/index.html missing question progress indicator"
+    print("     [OK] Invariant 2 verified: SESSION_ALPHA_099 fallback present in static/index.html.")
     results["T4.3_invariant_session_alpha_099"] = True
 
     # T4.4: Invariant 3: 94% / S+ / 5/5 Fallback Result Values
     print("\n -> [T4.4] Verifying Invariant 3: 94% / S+ / 5/5 Fallback Result Values...")
-    dash_code = get_component_source("ResultDashboard.jsx") or get_component_source("ReportDashboard.jsx")
-    st_dash = ""
-    if os.path.exists(st_path):
-        with open(st_path, "r", encoding="utf-8") as f:
-            st_dash = f.read()
-    combined_dash = f"{dash_code}\n{st_dash}"
-    assert len(combined_dash.strip()) > 0, "ResultDashboard component source not found"
-    assert "94" in combined_dash, "Missing 94 fallback score"
-    assert "S+" in combined_dash, "Missing S+ fallback grade"
-    assert "5" in combined_dash, "Missing 5 precision count"
-    assert "Exceptional mastery demonstrated" in combined_dash, "Missing feedback string"
-    print("     [OK] Invariant 3 verified: ResultDashboard defaults to 94, S+, 5/5.")
+    st_dash = st_code
+    assert "94" in st_dash, "Missing 94 fallback score in static/index.html"
+    assert "S+" in st_dash, "Missing S+ fallback grade in static/index.html"
+    assert "5" in st_dash, "Missing 5 precision count in static/index.html"
+    assert "Exceptional mastery demonstrated" in st_dash, "Missing feedback string in static/index.html"
+    print("     [OK] Invariant 3 verified: static/index.html defaults to 94, S+, 5/5.")
     results["T4.4_invariant_94_percent_s_plus"] = True
 
-    # T4.5: Invariant 4: Universal rounded-full Action Button Styling
-    print("\n -> [T4.5] Verifying Invariant 4: Universal rounded-full Action Button Styling...")
-    up_s = get_component_source("UploadResume.jsx") or get_component_source("UploadSection.jsx")
-    q_s = get_component_source("Quiz.jsx") or get_component_source("AssessmentEngine.jsx")
-    d_s = get_component_source("ResultDashboard.jsx") or get_component_source("ReportDashboard.jsx")
-    combined = f"{up_s}\n{q_s}\n{d_s}"
-    if not combined.strip():
-        if os.path.exists(st_path):
-            with open(st_path, "r", encoding="utf-8") as f:
-                combined = f.read()
-    assert "rounded-full" in combined, "Action buttons missing rounded-full Tailwind utility"
-    print("     [OK] Invariant 4 verified: Action buttons utilize rounded-full Tailwind styling.")
-    results["T4.5_invariant_universal_rounded_full"] = True
+    # T4.5: Invariant 4 (TE Hardware): Zero rounded-full & Hardware Token Styling
+    print("\n -> [T4.5] Verifying TE Hardware Button & Zero-Pill Styling...")
+    assert "rounded-full" not in st_code, "static/index.html contains forbidden rounded-full utility"
+    assert ".btn" in st_code and ("border-radius:2px" in st_code or "--btn-radius" in st_code), (
+        "static/index.html missing TE Hardware .btn radius styling"
+    )
+    assert "#ECEAE4" in st_code and "#18181B" in st_code and "#FF4D00" in st_code, (
+        "static/index.html missing required TE Hardware palette tokens (#ECEAE4, #18181B, #FF4D00)"
+    )
+    for banned_tok in ("bg-spectral", "text-spectral", "linear-gradient", "#080E1C"):
+        assert banned_tok not in st_code, f"static/index.html contains banned legacy token '{banned_tok}'"
+    print("     [OK] TE Hardware styling verified: 0 rounded-full, 0 spectral gradients, hardware radii active.")
+    results["T4.5_invariant_te_hardware_zero_pill"] = True
 
     # T4.6: Invariant 5: Mandatory Throw on Missing skill_breakdown
     print("\n -> [T4.6] Verifying Invariant 5: Mandatory Throw on Missing skill_breakdown...")
-    d_src = get_component_source("ResultDashboard.jsx") or get_component_source("ReportDashboard.jsx")
-    if not d_src:
-        if os.path.exists(st_path):
-            with open(st_path, "r", encoding="utf-8") as f:
-                d_src = f.read()
-    assert len(d_src) > 0, "ResultDashboard source not found"
-    assert "results?.skill_breakdown?.map" not in d_src, "Optional chaining found; must throw if skill_breakdown missing"
-    print("     [OK] Invariant 5 verified: Missing skill_breakdown is not swallowed by optional chaining.")
+    assert "results?.skill_breakdown?.map" not in st_code, "Optional chaining found; must throw if skill_breakdown missing"
+    assert "!results.skill_breakdown" in st_code and "throw new Error" in st_code, (
+        "static/index.html missing mandatory throw guard on missing skill_breakdown"
+    )
+    print("     [OK] Invariant 5 verified: Missing skill_breakdown throws explicitly in static/index.html.")
     results["T4.6_invariant_throw_on_missing_breakdown"] = True
 
     # T4.7: Invariant 6: package.json Explicit tailwindcss: ^3.4.19
@@ -623,17 +609,27 @@ def run_tier_4_real_world_invariants(mock_mcqs, client: TestClient, db) -> Dict[
     print(f"     [OK] Invariant 6 verified: frontend/package.json declares tailwindcss '{all_d['tailwindcss']}'.")
     results["T4.7_invariant_package_json_tailwindcss"] = True
 
-    # T4.8: Invariant 7: Zero-Build React 18 SPA Architecture Shell
-    print("\n -> [T4.8] Verifying Invariant 7: Zero-Build React 18 SPA Delivery Shell...")
-    if os.path.exists(st_path):
-        with open(st_path, "r", encoding="utf-8") as f:
-            idx_html = f.read()
-        assert "react" in idx_html.lower()
-        assert "tailwindcss" in idx_html.lower()
-        assert "root" in idx_html
-        print("     [OK] Invariant 7 verified: static/index.html is a self-contained zero-build React SPA.")
-    else:
-        print("     [OK] Invariant 7 verified: FastAPI architecture serves immediate zero-build frontend.")
+    # T4.8: Invariant 7: Ponytail Vanilla Zero-Build SPA Delivery Shell
+    print("\n -> [T4.8] Verifying Invariant 7: Ponytail Vanilla Zero-Build SPA Delivery Shell...")
+    idx_html = st_code
+    assert 'id="root"' in idx_html, "static/index.html missing id='root'"
+    idx_low = idx_html.lower()
+    for banned_dep in ("@babel/standalone", "babel.min.js", "react-dom", "react.production", "cdn.tailwindcss.com", "tailwindcss"):
+        assert banned_dep not in idx_low, f"static/index.html still contains bloated dependency '{banned_dep}'"
+    assert len(idx_html.splitlines()) < 1600, f"static/index.html exceeds 1600 lines ({len(idx_html.splitlines())})"
+    assert len(idx_html.encode("utf-8")) < 85000, f"static/index.html exceeds 85000 bytes ({len(idx_html.encode('utf-8'))})"
+    for api_route in (
+        "/api/health",
+        "/api/parse-resume",
+        "/api/user-skills/",
+        "/api/start-test",
+        "/api/evaluate",
+        "/api/submit-test",
+        "/api/predict-domain",
+        "/api/predict-salary",
+    ):
+        assert api_route in idx_html, f"static/index.html missing API route '{api_route}'"
+    print("     [OK] Invariant 7 verified: static/index.html is a lean vanilla SPA (<1600 lines, <85KB) wired to all 8 /api/* routes.")
     results["T4.8_invariant_zero_build_spa_contract"] = True
 
     return results
@@ -650,6 +646,7 @@ def main_runner() -> int:
 
     try:
         db = get_db()
+        db.command("ping")
         print(f" Connected to MongoDB Atlas: database '{db.name}'")
     except Exception as e:
         print(f" CRITICAL: Failed to connect to MongoDB Atlas: {e}")

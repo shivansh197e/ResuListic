@@ -39,4 +39,5 @@ uvicorn[standard]>=0.29.0   # ASGI server
 pymongo[srv]>=4.6.0         # MongoDB Atlas driver (includes dnspython for +srv URIs)
 certifi>=2024.2.2           # Root CA certificates for secure TLS handshake
 pydantic>=2.7.0             # Data validation & schema models
+email-validator>=2.1.0      # OWASP email syntax & IDN validation
 

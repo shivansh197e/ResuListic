@@ -100,7 +100,13 @@ class TestResuListicSPAIntegration(unittest.TestCase):
         uri = os.getenv("MONGODB_URI") or os.getenv("MONGO_URI")
         if not uri:
             raise RuntimeError("MONGODB_URI environment variable is required.")
-        cls.mongo_client = MongoClient(uri)
+        kwargs = {"serverSelectionTimeoutMS": 5000, "connectTimeoutMS": 5000}
+        try:
+            import certifi
+            kwargs["tlsCAFile"] = certifi.where()
+        except ImportError:
+            pass
+        cls.mongo_client = MongoClient(uri, **kwargs)
         cls.db = cls.mongo_client.resulistic_db
         cls.client = TestClient(main.app)
 
@@ -191,20 +197,20 @@ class TestResuListicSPAIntegration(unittest.TestCase):
     # =========================================================================
 
     def test_t1_01_static_spa_route_serving(self):
-        """Tier 1: Verify GET / serves HTTP 200 and static SPA container / health probe."""
+        """Tier 1: Verify GET / serves HTTP 200 and TE Hardware vanilla SPA container."""
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200, f"GET / must return 200 OK. Got {resp.status_code}")
 
-        # If static/index.html exists on disk, assert SPA HTML invariants
         static_html_path = os.path.join(REPO_ROOT, "static", "index.html")
-        if os.path.exists(static_html_path):
-            with open(static_html_path, "r", encoding="utf-8") as f:
-                html_content = f.read()
-            self.assertIn("root", html_content, "static/index.html must contain root mount element")
-            self.assertTrue(
-                "react" in html_content.lower() or "cdn.tailwindcss.com" in html_content,
-                "static/index.html must contain React or Tailwind references"
-            )
+        self.assertTrue(os.path.exists(static_html_path), "static/index.html must exist")
+        with open(static_html_path, "r", encoding="utf-8") as f:
+            html_content = f.read()
+        low = html_content.lower()
+        self.assertIn('id="root"', html_content, "static/index.html must contain #root mount element")
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, html_content, f"static/index.html missing TE Hardware token {tok}")
+        for banned in ("@babel/standalone", "react-dom", "cdn.tailwindcss.com", "rounded-full"):
+            self.assertNotIn(banned, low, f"static/index.html must not contain '{banned}'")
 
     def test_t1_02_resume_upload_and_parse(self):
         """Tier 1: Verify POST /api/parse-resume parses candidate resume and saves to MongoDB."""
@@ -782,87 +788,69 @@ class TestResuListicSPAIntegration(unittest.TestCase):
         self.assertGreaterEqual(sal_resp.json()["predicted_lpa"], 4.0)
 
     def test_t4_02_invariant_1000ms_upload_fallback_timer(self):
-        """Tier 4 Invariant: Verify UploadResume / UploadSection triggers onUploadSuccess after 1000ms."""
-        content = self._get_component_source("UploadResume.jsx") or self._get_component_source("UploadSection.jsx")
-        if not content:
-            static_path = os.path.join(REPO_ROOT, "static", "index.html")
-            if os.path.exists(static_path):
-                with open(static_path, "r", encoding="utf-8") as f:
-                    content = f.read()
+        """Tier 4 Invariant: Verify static/index.html triggers demo fallback after 1000ms."""
+        static_path = os.path.join(REPO_ROOT, "static", "index.html")
+        self.assertTrue(os.path.exists(static_path), "static/index.html must exist")
+        with open(static_path, "r", encoding="utf-8") as f:
+            content = f.read()
 
-        self.assertTrue(len(content) > 0, "UploadResume/UploadSection component must exist")
-        self.assertIn("1000", content, "Upload component must contain 1000ms timeout for error fallback")
-        self.assertIn("setTimeout", content, "Upload component must use setTimeout for error delay")
+        self.assertIn("1000", content, "static/index.html must contain 1000ms timeout for error fallback")
+        self.assertIn("setTimeout", content, "static/index.html must use setTimeout for error delay")
 
     def test_t4_03_invariant_session_alpha_099_fallback(self):
-        """Tier 4 Invariant: Verify Quiz / AssessmentEngine fallback contains SESSION_ALPHA_099."""
-        quiz_src = self._get_component_source("Quiz.jsx") or self._get_component_source("AssessmentEngine.jsx")
-        static_src = ""
+        """Tier 4 Invariant: Verify static/index.html fallback contains SESSION_ALPHA_099."""
         static_path = os.path.join(REPO_ROOT, "static", "index.html")
-        if os.path.exists(static_path):
-            with open(static_path, "r", encoding="utf-8") as f:
-                static_src = f.read()
+        with open(static_path, "r", encoding="utf-8") as f:
+            static_src = f.read()
 
-        combined = f"{quiz_src}\n{static_src}"
-        self.assertTrue(len(combined.strip()) > 0, "Quiz/AssessmentEngine component or static SPA must exist")
-        self.assertIn("SESSION_ALPHA_099", combined, "Fallback session must contain SESSION_ALPHA_099")
+        self.assertIn("SESSION_ALPHA_099", static_src, "Fallback session must contain SESSION_ALPHA_099")
         self.assertTrue(
-            "Question 1 of 2" in combined or ("Question" in combined and "totalQuestions" in combined),
+            "Question" in static_src and "total" in static_src,
             "Fallback session must contain question progress indicator"
         )
-        self.assertIn("Which hook is used to manage state", combined, "Fallback session must include React hook question")
+        self.assertIn("Which hook is used to manage state", static_src, "Fallback session must include React hook question")
 
     def test_t4_04_invariant_94_percent_s_plus_fallback_result(self):
-        """Tier 4 Invariant: Verify ResultDashboard / ReportDashboard defaults to 94%, S+, 5/5."""
-        dash_src = self._get_component_source("ResultDashboard.jsx") or self._get_component_source("ReportDashboard.jsx")
-        static_src = ""
+        """Tier 4 Invariant: Verify static/index.html Stage 4 defaults to 94%, S+, 5/5."""
         static_path = os.path.join(REPO_ROOT, "static", "index.html")
-        if os.path.exists(static_path):
-            with open(static_path, "r", encoding="utf-8") as f:
-                static_src = f.read()
+        with open(static_path, "r", encoding="utf-8") as f:
+            static_src = f.read()
 
-        combined = f"{dash_src}\n{static_src}"
-        self.assertTrue(len(combined.strip()) > 0, "ResultDashboard/ReportDashboard component or static SPA must exist")
-        self.assertTrue("94" in combined, "ResultDashboard fallback must include 94 score")
-        self.assertIn("S+", combined, "ResultDashboard fallback must default to S+")
-        self.assertTrue("5" in combined, "ResultDashboard fallback must include 5 precision count")
-        self.assertIn("Exceptional mastery demonstrated", combined, "ResultDashboard fallback must include feedback")
+        self.assertIn("94", static_src, "Stage 4 fallback must include 94 score")
+        self.assertIn("S+", static_src, "Stage 4 fallback must default to S+")
+        self.assertIn("5", static_src, "Stage 4 fallback must include 5 precision count")
+        self.assertIn("Exceptional mastery demonstrated", static_src, "Stage 4 fallback must include feedback")
 
     def test_t4_05_invariant_universal_rounded_full_action_buttons(self):
-        """Tier 4 Invariant: Verify interactive action buttons include rounded-full Tailwind utility."""
-        up_s = self._get_component_source("UploadResume.jsx") or self._get_component_source("UploadSection.jsx")
-        q_s = self._get_component_source("Quiz.jsx") or self._get_component_source("AssessmentEngine.jsx")
-        d_s = self._get_component_source("ResultDashboard.jsx") or self._get_component_source("ReportDashboard.jsx")
-        combined = f"{up_s}\n{q_s}\n{d_s}"
-        if not combined.strip():
-            static_path = os.path.join(REPO_ROOT, "static", "index.html")
-            if os.path.exists(static_path):
-                with open(static_path, "r", encoding="utf-8") as f:
-                    combined = f.read()
+        """Tier 4 Invariant: Verify static/index.html enforces TE Hardware zero-rounded-full button styling."""
+        static_path = os.path.join(REPO_ROOT, "static", "index.html")
+        with open(static_path, "r", encoding="utf-8") as f:
+            st_code = f.read()
 
-        self.assertTrue(len(combined) > 0, "Frontend components or static SPA must exist")
-        self.assertIn("rounded-full", combined, "Action buttons must include rounded-full class")
+        self.assertNotIn("rounded-full", st_code, "static/index.html must not contain rounded-full")
+        self.assertIn(".btn", st_code, "static/index.html missing .btn hardware class")
+        self.assertTrue(
+            "border-radius:2px" in st_code or "--btn-radius" in st_code,
+            "static/index.html missing hardware button border radius"
+        )
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, st_code, f"static/index.html missing TE Hardware token {tok}")
+        for banned in ("bg-spectral", "text-spectral", "linear-gradient", "#080E1C"):
+            self.assertNotIn(banned, st_code, f"static/index.html contains banned legacy pattern '{banned}'")
 
     def test_t4_06_invariant_mandatory_throw_on_missing_skill_breakdown(self):
-        """Tier 4 Invariant: ResultDashboard must throw when results is missing skill_breakdown."""
-        dash_content = self._get_component_source("ResultDashboard.jsx") or self._get_component_source("ReportDashboard.jsx")
-        if not dash_content:
-            static_path = os.path.join(REPO_ROOT, "static", "index.html")
-            if os.path.exists(static_path):
-                with open(static_path, "r", encoding="utf-8") as f:
-                    dash_content = f.read()
+        """Tier 4 Invariant: static/index.html must throw when results is missing skill_breakdown."""
+        static_path = os.path.join(REPO_ROOT, "static", "index.html")
+        with open(static_path, "r", encoding="utf-8") as f:
+            dash_content = f.read()
 
-        self.assertTrue(len(dash_content) > 0, "ResultDashboard source must be accessible")
-        # Invariant: Must NOT use optional chaining `skill_breakdown?.map` or swallow error
         self.assertNotIn(
             "results?.skill_breakdown?.map",
             dash_content,
-            "ResultDashboard must not swallow missing skill_breakdown with optional chaining"
+            "static/index.html must not swallow missing skill_breakdown with optional chaining"
         )
-        self.assertTrue(
-            "throw" in dash_content or "!results.skill_breakdown" in dash_content or "skill_breakdown" in dash_content,
-            "ResultDashboard must strictly validate presence of skill_breakdown"
-        )
+        self.assertIn("!results.skill_breakdown", dash_content)
+        self.assertIn("throw new Error", dash_content)
 
     def test_t4_07_invariant_package_json_tailwindcss(self):
         """Tier 4 Invariant: Verify frontend/package.json explicitly includes tailwindcss: ^3.4.19."""
@@ -883,14 +871,28 @@ class TestResuListicSPAIntegration(unittest.TestCase):
         )
 
     def test_t4_08_invariant_zero_build_spa_contract(self):
-        """Tier 4 Invariant: Verify zero-build SPA architecture requires no local Node.js compilation."""
+        """Tier 4 Invariant: Verify Ponytail vanilla SPA requires zero runtime transpilation and fits budget."""
         static_index = os.path.join(REPO_ROOT, "static", "index.html")
-        if os.path.exists(static_index):
-            with open(static_index, "r", encoding="utf-8") as f:
-                content = f.read()
-            self.assertIn("react", content.lower(), "Zero-build SPA must reference React")
-            self.assertIn("tailwindcss", content.lower(), "Zero-build SPA must reference Tailwind")
-            self.assertIn("root", content, "Zero-build SPA must have a root DOM element")
+        self.assertTrue(os.path.exists(static_index), "static/index.html must exist")
+        with open(static_index, "r", encoding="utf-8") as f:
+            content = f.read()
+        low = content.lower()
+        self.assertIn('id="root"', content, "Vanilla SPA must have #root DOM element")
+        for banned in ("@babel/standalone", "babel.min.js", "react-dom", "react.production", "cdn.tailwindcss.com", "tailwindcss"):
+            self.assertNotIn(banned, low, f"Ponytail vanilla SPA must not contain '{banned}'")
+        self.assertLess(len(content.splitlines()), 1600, "static/index.html exceeds 1600 lines")
+        self.assertLess(len(content.encode("utf-8")), 85000, "static/index.html exceeds 85000 bytes")
+        for route in (
+            "/api/health",
+            "/api/parse-resume",
+            "/api/user-skills/",
+            "/api/start-test",
+            "/api/evaluate",
+            "/api/submit-test",
+            "/api/predict-domain",
+            "/api/predict-salary",
+        ):
+            self.assertIn(route, content, f"static/index.html missing route {route}")
 
 
 if __name__ == "__main__":

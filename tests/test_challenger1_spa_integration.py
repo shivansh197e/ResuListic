@@ -85,7 +85,13 @@ class TestChallenger1MasterSPAIntegration(unittest.TestCase):
         uri = os.getenv("MONGODB_URI") or os.getenv("MONGO_URI")
         if not uri:
             raise RuntimeError("MongoDB URI missing from environment.")
-        cls.db_client = MongoClient(uri)
+        kwargs = {"serverSelectionTimeoutMS": 5000, "connectTimeoutMS": 5000}
+        try:
+            import certifi
+            kwargs["tlsCAFile"] = certifi.where()
+        except ImportError:
+            pass
+        cls.db_client = MongoClient(uri, **kwargs)
         cls.db = cls.db_client.resulistic_db
         cls.api_client = TestClient(main.app)
         cls.created_sessions = []
@@ -97,37 +103,42 @@ class TestChallenger1MasterSPAIntegration(unittest.TestCase):
             cls.db.test_sessions.delete_many({"session_id": sid})
             cls.db.test_submissions.delete_many({"session_id": sid})
         for sub_id in cls.created_submissions:
-            cls.db.submissions.delete_many({"_id": sub_id})
+            if not str(sub_id).startswith("mock_"):
+                cls.db.submissions.delete_many({"_id": sub_id})
 
     # =========================================================================
-    # PART 1: ROUTE SERVING & ZERO-BUILD REACT 18 SPA SCRIPT TAGS
+    # PART 1: ROUTE SERVING & TE HARDWARE VANILLA SPA CONTRACT
     # =========================================================================
 
-    def test_r1_root_route_serves_html_with_react18_scripts(self):
-        """GET / returns HTTP 200 with text/html and zero-build React 18 script tags."""
+    def test_r1_root_route_serves_html_with_te_vanilla_spa(self):
+        """GET / returns HTTP 200 with text/html and lean TE Hardware vanilla SPA."""
         resp = self.api_client.get("/")
         self.assertEqual(resp.status_code, 200, f"GET / returned status {resp.status_code}")
         self.assertIn("text/html", resp.headers.get("content-type", ""))
         body = resp.text
+        low = body.lower()
 
-        # Verify React 18 & ReactDOM 18 UMD scripts
-        self.assertIn("react@18/umd/react.production.min.js", body, "Missing React 18 script tag")
-        self.assertIn("react-dom@18/umd/react-dom.production.min.js", body, "Missing ReactDOM 18 script tag")
-        self.assertIn("@babel/standalone/babel.min.js", body, "Missing Babel Standalone script tag")
-        self.assertIn("cdn.tailwindcss.com", body, "Missing Tailwind CSS CDN script tag")
         self.assertIn('id="root"', body, "Missing #root mount element")
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, body, f"Missing TE Hardware token {tok}")
+        for banned in ("@babel/standalone", "react-dom", "react.production", "cdn.tailwindcss.com", "rounded-full"):
+            self.assertNotIn(banned, low, f"Banned legacy dependency/class '{banned}' found")
+        self.assertLess(len(body.splitlines()), 1600, "static/index.html exceeds 1600 lines")
+        self.assertLess(len(body.encode("utf-8")), 85000, "static/index.html exceeds 85000 bytes")
 
     def test_r2_static_index_html_route_serves_identical_bundle(self):
-        """GET /static/index.html returns HTTP 200 with zero-build React 18 scripts."""
+        """GET /static/index.html returns HTTP 200 with TE Hardware vanilla SPA."""
         resp = self.api_client.get("/static/index.html")
         self.assertEqual(resp.status_code, 200, f"GET /static/index.html returned status {resp.status_code}")
         self.assertIn("text/html", resp.headers.get("content-type", ""))
         body = resp.text
+        low = body.lower()
 
-        self.assertIn("react@18/umd/react.production.min.js", body)
-        self.assertIn("react-dom@18/umd/react-dom.production.min.js", body)
-        self.assertIn("@babel/standalone/babel.min.js", body)
         self.assertIn('id="root"', body)
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, body)
+        for banned in ("@babel/standalone", "react-dom", "cdn.tailwindcss.com", "rounded-full"):
+            self.assertNotIn(banned, low)
 
     # =========================================================================
     # PART 2: ROBUSTNESS & ADVERSARIAL STRESS PROBING
@@ -316,30 +327,42 @@ class TestChallenger1MasterSPAIntegration(unittest.TestCase):
             self.assertIn(item, st_content, f"static/index.html missing default '{item}'")
 
     def test_inv4_universal_rounded_full_on_all_buttons(self):
-        """Invariant 4: Universal rounded-full styling on EVERY <button> tag across all HTML/JSX files."""
-        files = [os.path.join(PROJECT_ROOT, "static", "index.html")] + sorted(
-            glob.glob(os.path.join(PROJECT_ROOT, "frontend", "src", "components", "*.jsx"))
+        """Invariant 4: Zero rounded-full in TE Hardware static/index.html; rounded-full preserved in untouched frontend/."""
+        static_file = os.path.join(PROJECT_ROOT, "static", "index.html")
+        jsx_files = sorted(glob.glob(os.path.join(PROJECT_ROOT, "frontend", "src", "components", "*.jsx")))
+
+        with open(static_file, "r", encoding="utf-8") as f:
+            st_content = f.read()
+        st_btns = extract_button_tags(st_content)
+        self.assertGreater(len(st_btns), 0, "No buttons found in static/index.html")
+        st_violations = [
+            ("static/index.html", st_content[:sp].count("\n") + 1, " ".join(tag.split()))
+            for sp, _, tag in st_btns if "rounded-full" in tag
+        ]
+        self.assertEqual(
+            len(st_violations),
+            0,
+            f"TE Hardware static/index.html must have 0 rounded-full buttons: {st_violations}"
         )
 
-        violations = []
-        total_buttons = 0
-
-        for fpath in files:
+        fe_violations = []
+        fe_total = 0
+        for fpath in jsx_files:
             rel = os.path.relpath(fpath, PROJECT_ROOT)
             with open(fpath, "r", encoding="utf-8") as f:
                 content = f.read()
             btns = extract_button_tags(content)
-            total_buttons += len(btns)
-            for start_pos, end_pos, tag in btns:
+            fe_total += len(btns)
+            for start_pos, _, tag in btns:
                 line_no = content[:start_pos].count("\n") + 1
                 if "rounded-full" not in tag:
-                    violations.append((rel, line_no, " ".join(tag.split())))
+                    fe_violations.append((rel, line_no, " ".join(tag.split())))
 
-        self.assertGreater(total_buttons, 0, "No buttons found to inspect")
+        self.assertGreater(fe_total, 0, "No buttons found in frontend/ JSX files")
         self.assertEqual(
-            len(violations),
+            len(fe_violations),
             0,
-            f"Found {len(violations)} button(s) violating rounded-full invariant: {violations}"
+            f"Found {len(fe_violations)} frontend JSX button(s) violating rounded-full invariant: {fe_violations}"
         )
 
     def test_inv5_mandatory_throw_on_missing_skill_breakdown(self):
@@ -379,15 +402,19 @@ class TestChallenger1MasterSPAIntegration(unittest.TestCase):
         self.assertEqual(tw_ver, "^3.4.19", f"Expected tailwindcss '^3.4.19', got '{tw_ver}'")
 
     def test_inv7_zero_build_spa_contract(self):
-        """Invariant 7: static/index.html is a standalone zero-build React 18 SPA."""
+        """Invariant 7: static/index.html is a standalone Ponytail vanilla TE Hardware SPA."""
         st_path = os.path.join(PROJECT_ROOT, "static", "index.html")
         with open(st_path, "r", encoding="utf-8") as f:
             content = f.read()
+        low = content.lower()
 
-        self.assertIn('<div id="root"></div>', content, "Missing #root mount element")
-        self.assertIn("ReactDOM.createRoot", content, "Missing React 18 createRoot invocation")
-        self.assertIn("text/babel", content, "Missing text/babel script block for in-browser transpilation")
-        self.assertIn("cdn.tailwindcss.com", content, "Missing Tailwind CDN for zero-build styling")
+        self.assertIn('id="root"', content, "Missing #root mount element")
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, content, f"Missing TE Hardware token {tok}")
+        for banned in ("@babel/standalone", "text/babel", "reactdom.createroot", "react-dom", "cdn.tailwindcss.com", "rounded-full", "linear-gradient"):
+            self.assertNotIn(banned, low, f"Forbidden legacy/bloat token '{banned}' in static/index.html")
+        self.assertLess(len(content.splitlines()), 1600, "static/index.html exceeds 1600 lines")
+        self.assertLess(len(content.encode("utf-8")), 85000, "static/index.html exceeds 85000 bytes")
 
 
 if __name__ == "__main__":

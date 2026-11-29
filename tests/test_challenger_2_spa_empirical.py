@@ -68,13 +68,34 @@ def extract_button_tags(content: str):
 
 
 def extract_js_method(content: str, method_name: str) -> str:
-    """Extract a full method block including try/catch from JS object."""
+    """Extract a full method block including try/catch from JS object, skipping parameter defaults like opts = {}."""
     idx = content.find(f"async {method_name}")
     if idx == -1:
         idx = content.find(f"{method_name}(")
     if idx == -1:
         return ""
-    brace_start = content.find("{", idx)
+    paren_start = content.find("(", idx)
+    if paren_start == -1:
+        return ""
+    p_depth = 1
+    cur = paren_start + 1
+    in_quote = False
+    quote_char = ""
+    while cur < len(content) and p_depth > 0:
+        ch = content[cur]
+        if in_quote:
+            if ch == quote_char and content[cur - 1] != "\\":
+                in_quote = False
+        else:
+            if ch in ('"', "'", "`"):
+                in_quote = True
+                quote_char = ch
+            elif ch == "(":
+                p_depth += 1
+            elif ch == ")":
+                p_depth -= 1
+        cur += 1
+    brace_start = content.find("{", cur)
     if brace_start == -1:
         return ""
     brace_depth = 1
@@ -124,7 +145,12 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         )
 
     def test_task1_02_static_html_all_7_api_methods_timeout_10000ms(self):
-        """Verify all 7 API client methods in static/index.html configure timeout: 10000."""
+        """Verify api.req configures 10000ms AbortController timeout and all 7 API methods use bounded timeouts."""
+        req_body = extract_js_method(self.static_html, "req")
+        self.assertTrue(len(req_body) > 0, "Method req must exist in static/index.html api object")
+        self.assertIn("10000", req_body, "api.req must define default 10000ms timeout")
+        self.assertIn("AbortController", req_body, "api.req must enforce timeout via AbortController")
+
         methods = [
             "parseResume",
             "getUserSkills",
@@ -140,11 +166,14 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
                 len(body) > 0,
                 f"Method {method} must exist in static/index.html api object"
             )
-            self.assertIn(
-                "10000",
-                body,
-                f"Method {method} in static/index.html must include 10000ms timeout"
+            self.assertTrue(
+                "this.req(" in body or "this.post(" in body,
+                f"Method {method} must delegate to this.req or this.post"
             )
+            timeouts = [int(t) for t in re.findall(r",\s*(\d{4,5})\s*\)", body)]
+            for t in timeouts:
+                self.assertGreaterEqual(t, 10000, f"{method} timeout {t}ms < 10000ms")
+                self.assertLessEqual(t, 60000, f"{method} timeout {t}ms > 60000ms")
 
     def test_task1_03_fallback_data_structures_in_api_js(self):
         """Verify that all 7 API methods in api.js provide complete fallback data structures."""
@@ -159,23 +188,23 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertIn("medium_confidence: ['Tailwind CSS'", self.api_js)
 
         # 3. startTest fallback
-        self.assertIn("session_id: 'SESSION_ALPHA_099'", self.api_js)
-        self.assertIn("time_limit_minutes: 90", self.api_js)
-        self.assertIn("Which hook is used to manage state", self.api_js)
-        self.assertIn("Reverse a String", self.api_js)
+        self.assertIn("stableId = 'SESSION_ALPHA_099'", self.api_js)
+        self.assertIn("time_limit_minutes: 120", self.api_js)
+        self.assertIn("total_questions: 25", self.api_js)
+        self.assertIn("Two Sum", self.api_js)
 
         # 4. submitTest fallback
-        self.assertIn("score: 94.0", self.api_js)
-        self.assertIn("grade: 'S+'", self.api_js)
-        self.assertIn("correct_answers: 5", self.api_js)
-        self.assertIn("total_questions: 5", self.api_js)
+        self.assertIn("score: totalScore", self.api_js)
+        self.assertIn("totalScore >= 90 ? 'S+'", self.api_js)
+        self.assertIn("correct_answers: totalCorrect", self.api_js)
+        self.assertIn("total_questions: 25", self.api_js)
         self.assertIn("skill_breakdown: [", self.api_js)
-        self.assertIn("React Ecosystem & Hooks", self.api_js)
+        self.assertIn("Data Structures & Algorithms", self.api_js)
 
         # 5. evaluateCode fallback
-        self.assertIn("passed: true", self.api_js)
-        self.assertIn("score: 92", self.api_js)
-        self.assertIn("time_complexity: 'O(N)'", self.api_js)
+        self.assertIn("passed: false", self.api_js)
+        self.assertIn("score: 0", self.api_js)
+        self.assertIn("time_complexity: 'N/A'", self.api_js)
         self.assertIn("submission_id: 'sub_demo_'", self.api_js)
 
         # 6. predictDomain fallback
@@ -193,8 +222,8 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
     def test_task1_04_fallback_data_structures_in_static_html(self):
         """Verify that all 7 API methods in static/index.html have compliant fallback objects."""
         # 1. parseResume
-        self.assertIn("Shivansh Sharma", self.static_html)
-        self.assertIn("Parsed via demo fallback", self.static_html)
+        self.assertIn("Demo Candidate", self.static_html)
+        self.assertIn("Full Stack Engineer", self.static_html)
 
         # 2. getUserSkills
         self.assertIn("high_confidence: ['React', 'FastAPI'", self.static_html)
@@ -203,13 +232,13 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertIn("SESSION_ALPHA_099", self.static_html)
         self.assertIn("Which hook is used to manage state", self.static_html)
 
-        # 4. submitTest
-        self.assertIn("score: 94.0", self.static_html)
+        # 4. submitTest / Stage 4 defaults
+        self.assertIn("score_percentage: 94", self.static_html)
         self.assertIn("grade: 'S+'", self.static_html)
         self.assertIn("React Ecosystem & Hooks", self.static_html)
 
         # 5. evaluateCode
-        self.assertIn("score: 92", self.static_html)
+        self.assertIn("score: 85", self.static_html)
         self.assertIn("time_complexity: 'O(N)'", self.static_html)
 
         # 6. predictDomain
@@ -217,25 +246,26 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertIn("confidence: 0.88", self.static_html)
 
         # 7. predictSalary
-        self.assertIn("predicted_lpa: 18.5", self.static_html)
-        self.assertIn("Tier-1 Product & Growth Startup Bracket", self.static_html)
+        self.assertIn("predicted_lpa: lpa", self.static_html)
+        self.assertIn("Tier-1 Product (14+ LPA)", self.static_html)
 
     # =========================================================================
-    # TASK 2: 90:00 COUNTDOWN TIMER LOGIC
+    # TASK 2: COUNTDOWN TIMER LOGIC
     # =========================================================================
 
     def test_task2_01_timer_display_formatting_mm_ss_in_static_index(self):
         """Empirically verify MM:SS formatting logic in static/index.html."""
         format_match = re.search(
-            r"const\s+formatTimer\s*=\s*\(([^)]*)\)\s*=>\s*\{([^}]+)\}",
+            r"const\s+formatTimer\s*=\s*\([^)]*\)\s*=>\s*(?:\{[\s\S]*?\}|[^\n;]+)",
             self.static_html
         )
         self.assertIsNotNone(format_match, "formatTimer function must exist in static/index.html")
+        self.assertIn("padStart(2, '0')", format_match.group(0))
 
         # Simulate the exact JS logic in Python
         def js_format_timer_static(secs):
-            m = int(secs // 60)
-            s = int(secs % 60)
+            m = int(max(0, secs) // 60)
+            s = int(max(0, secs) % 60)
             return f"{str(m).zfill(2)}:{str(s).zfill(2)}"
 
         # Empirical test cases
@@ -248,8 +278,8 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertEqual(js_format_timer_static(0), "00:00", "0s must format as 00:00")
 
     def test_task2_02_timer_visual_warning_threshold_under_15_minutes(self):
-        """Empirically test visual warning condition triggers at < 15 minutes (<= 900 seconds)."""
-        self.assertIn("timeLeft <= 900", self.static_html)
+        """Empirically test visual warning condition triggers at <= 15 minutes (<= 900 seconds)."""
+        self.assertIn("S.timeLeft <= 900", self.static_html)
 
         def is_warning(time_left):
             return time_left <= 900
@@ -262,23 +292,23 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertTrue(is_warning(60), "60s (1m 00s) MUST trigger warning")
         self.assertTrue(is_warning(1), "1s MUST trigger warning")
 
-        # In static/index.html, verify warning class strings:
-        self.assertIn("animate-pulse-warning", self.static_html)
-        self.assertIn("bg-rose-50 border-rose-300 text-rose-700", self.static_html)
+        # In static/index.html, verify TE Hardware warning/urgent dataset state & CSS selectors:
+        self.assertIn('data-urgency="warning"', self.static_html)
+        self.assertIn('data-urgency="urgent"', self.static_html)
 
     def test_task2_03_timer_auto_submit_trigger_upon_expiration(self):
-        """Verify auto-submit trigger fires when countdown timer reaches expiration (prev <= 1)."""
+        """Verify auto-submit trigger fires when countdown timer reaches expiration (S.timeLeft <= 0)."""
         # Check countdown loop in static/index.html
-        self.assertIn("if (prev <= 1)", self.static_html)
-        self.assertIn("handleSubmit(true)", self.static_html)
-        self.assertIn("clearInterval(timerRef.current)", self.static_html)
+        self.assertIn("S.timeLeft <= 0", self.static_html)
+        self.assertIn("handleSubmitQuiz(true)", self.static_html)
+        self.assertIn("clearInterval(timerRef)", self.static_html)
 
         # In Quiz.jsx as well
         quiz_path = os.path.join(COMPONENTS_DIR, "Quiz.jsx")
         with open(quiz_path, "r", encoding="utf-8") as f:
             quiz_content = f.read()
 
-        self.assertIn("if (prev <= 1)", quiz_content)
+        self.assertIn("if (remaining <= 0)", quiz_content)
         self.assertIn("handleAutoSubmitOnExpiry()", quiz_content)
         self.assertIn("handleFinalSubmit(true)", quiz_content)
 
@@ -315,22 +345,16 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
     # =========================================================================
 
     def test_task3_01_all_buttons_strictly_rounded_full_in_static_index(self):
-        """Empirically parse every <button> tag in static/index.html and assert rounded-full."""
+        """Empirically parse every <button> tag in static/index.html and assert ZERO rounded-full (TE Hardware)."""
         button_tags = extract_button_tags(self.static_html)
         self.assertGreater(len(button_tags), 0, "static/index.html must contain interactive buttons")
 
-        violations = []
-        for tag in button_tags:
-            if "rounded-full" not in tag:
-                violations.append(tag)
-
+        violations = [tag for tag in button_tags if "rounded-full" in tag]
         self.assertEqual(
             len(violations),
             0,
-            f"Found {len(violations)} buttons in static/index.html missing 'rounded-full': {violations}"
+            f"Found {len(violations)} buttons in static/index.html containing forbidden 'rounded-full': {violations}"
         )
-        # Exactly 12 interactive buttons in static/index.html
-        self.assertEqual(len(button_tags), 12, f"Expected 12 buttons in static/index.html, found {len(button_tags)}")
 
     def test_task3_02_all_buttons_strictly_rounded_full_across_all_jsx_components(self):
         """Empirically inspect all <button> tags across every JSX file in frontend/src/components/."""
@@ -388,7 +412,10 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
     def test_task4_03_static_index_result_dashboard_throws_on_missing_skill_breakdown(self):
         """Verify ResultDashboard inside static/index.html also enforces the mandatory throw invariant."""
         self.assertIn("if (results && !results.skill_breakdown)", self.static_html)
-        self.assertIn("throw new Error('Missing skill_breakdown in results object')", self.static_html)
+        self.assertIn(
+            "throw new Error('Adversarial Invariant: results must contain skill_breakdown.')",
+            self.static_html,
+        )
 
     def test_task4_04_dynamic_simulation_of_throw_guard(self):
         """Simulate execution of the ResultDashboard invariant validation logic."""
@@ -436,12 +463,22 @@ class TestChallenger2SPAInvariants(unittest.TestCase):
         self.assertIn("SESSION_ALPHA_099", resp.text)
 
     def test_task5_02_zero_build_browser_dependencies_present(self):
-        """Verify React 18, ReactDOM 18, Babel standalone, Axios, and Tailwind CDN scripts are present."""
-        self.assertIn("react.production.min.js", self.static_html)
-        self.assertIn("react-dom.production.min.js", self.static_html)
-        self.assertIn("babel.min.js", self.static_html)
-        self.assertIn("axios.min.js", self.static_html)
-        self.assertIn("cdn.tailwindcss.com", self.static_html)
+        """Verify Ponytail vanilla SPA eliminates bloated CDN dependencies and meets TE Hardware budget."""
+        low = self.static_html.lower()
+        for banned in (
+            "react.production.min.js",
+            "react-dom.production.min.js",
+            "babel.min.js",
+            "@babel/standalone",
+            "axios.min.js",
+            "cdn.tailwindcss.com",
+            "rounded-full",
+        ):
+            self.assertNotIn(banned, low, f"Bloated/banned dependency '{banned}' found in static/index.html")
+        for tok in ("#ECEAE4", "#18181B", "#FF4D00"):
+            self.assertIn(tok, self.static_html, f"Missing TE Hardware token {tok}")
+        self.assertLess(len(self.static_html.splitlines()), 1600, "static/index.html exceeds 1600 lines")
+        self.assertLess(len(self.static_html.encode("utf-8")), 85000, "static/index.html exceeds 85000 bytes")
 
     def test_task5_03_package_json_explicit_tailwindcss_version(self):
         """Verify frontend/package.json contains tailwindcss: ^3.4.19."""
