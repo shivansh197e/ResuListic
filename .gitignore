@@ -309,3 +309,8 @@ frontend/build/
 .gsd/STACK.md
 .gsd/STATE.md
 .gsd/TODO.md
+
+# Tunnel logs & generated test screenshots
+cf_tunnel*.log
+cloudflared.log
+static/screenshots/

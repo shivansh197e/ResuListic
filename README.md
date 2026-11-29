@@ -1,122 +1,66 @@
-# ResuListic 🚀
+# ResuListic
 
-An AI-powered Career Intelligence and Recommendation Platform. ResuListic uses Machine Learning (NLP, OCR) and Generative AI to parse resumes, accurately extract candidate skills, and orchestrate dynamic, AI-evaluated technical assessments.
+ResuListic is an AI-powered resume intelligence and timed technical assessment platform for engineering candidates and hiring teams.
 
----
+## Core features and tech stack
 
-## 🌟 Key Features
+- **Email + OTP authentication:** Passwordless 6-digit OTP login with `HttpOnly` server-side MongoDB sessions, CSRF protection, rate limiting, and DPDP/GDPR account deletion.
+- **Resume parsing & skill taxonomy:** Extracts skills, experience, and contact metadata from PDF, DOCX, PNG, and JPG resumes using `pdfplumber`, `PyMuPDF`, `python-docx`, `RapidOCR`/`pytesseract`, and `spaCy`.
+- **25-question timed assessments:** Combines 20 AI-generated MCQs (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` via Groq) with 5 coding/subjective problems and a 120-minute deadline.
+- **Automated code grading & career intelligence:** Evaluates code submissions against a FAANG-style rubric and predicts job domains and salary bands (`scikit-learn`).
+- **Stack:** Python 3.12+, FastAPI, PyMongo (`resulistic_db` on MongoDB Atlas), Vanilla JS SPA (`static/index.html` + `static/auth.js`), and an optional React source workspace (`frontend/`).
 
-* **Intelligent Resume Parsing:** Extracts text from PDFs, DOCX, and image files. Automatically falls back to **Tesseract OCR** for scanned documents.
-* **NLP Entity & Skill Extraction:** Utilizes a custom **SpaCy** pipeline to classify resume sections, extract contact information, and map raw text against a database of 170+ standardized tech skills.
-* **Confidence Scoring:** Intelligently categorizes skills into "High Confidence" (found in both Skills & Experience sections) and "Medium Confidence".
-* **Dynamic Skill Testing:** Generates a custom 25-question, 2-hour technical exam on the fly:
-  * **20 AI MCQs:** Generated dynamically using **Groq LLM** in five-question batches.
-  * **3 Moderate Coding Tasks:** Pulled randomly from the database.
-   * **2 Hard Coding Tasks:** Served via a mathematical **Circular Linked List** algorithm to guarantee consecutive, non-repeating questions on test retakes.
-* **Mock Practice Mode:** A deterministic 25-question practice test works without MongoDB or AI credentials and is clearly labelled as mock mode.
-
----
-
-## 🛠️ Tech Stack
-
-* **Backend Framework:** FastAPI (Python)
-* **Database:** MongoDB Atlas (NoSQL)
-* **AI & NLP:** Google GenAI (Gemini), SpaCy (`en_core_web_md`), Groq Llama-3 Code Evaluator
-* **OCR & Extraction:** Tesseract OCR, Poppler, `pdfplumber`, `pdf2image`, `pytesseract`
-* **ML Classifiers:** Job Domain Predictor (Multinomial Logistic Regression), calibrated market compensation predictor (3–30+ LPA)
-
----
-
-## ⚙️ Local Development Setup
+## Quickstart
 
 ### Prerequisites
-Before you begin, ensure you have the following installed on your machine:
-* Python 3.12+
-* [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) (For Windows developers)
-* [Poppler](https://github.com/oschwartz10612/poppler-windows/releases) (For Windows developers)
-* A MongoDB Atlas cluster, Google Gemini API Key, and Groq API Key.
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/yourusername/ResuListic.git
-cd ResuListic
-```
+- Python 3.10 or later (tested on Python 3.12)
+- A MongoDB Atlas cluster (or MongoDB 6.0+ URI)
+- A Groq API key (`GROQ_API_KEY`) for live MCQ generation and code grading
 
-### 2. Set up a Virtual Environment
-```bash
-# Create the virtual environment
-python -m venv venv
+### Install and run locally
 
-# Activate it (Windows)
-venv\Scripts\activate
+1. Clone the repository and create a virtual environment:
+   ```powershell
+   python -m venv venv
+   .\venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+2. Copy `.env.example` to `.env` and fill in `MONGODB_URI`, `AUTH_SECRET`, and `GROQ_API_KEY`:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+3. Start the FastAPI server:
+   ```powershell
+   .\venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+   ```
+4. Open `http://127.0.0.1:8000/` in your browser. You will land on the **Email + OTP Login Gateway** (`AUTH_EMAIL_PROVIDER=console` displays a `dev_otp` preview banner locally until you configure Resend, Postmark, or SMTP).
 
-# Activate it (macOS/Linux)
-source venv/bin/activate
-```
+## Running tests and common scripts
 
-### 3. Install Dependencies
-```bash
-pip install -r requirements.txt
+- **Auth & security suite** (NoSQL injection, canonicalization, concurrent OTP redemption, sessions/CSRF, rate limits, log redaction):
+  ```powershell
+  .\venv\Scripts\python.exe -m unittest tests.test_auth_security -v
+  ```
+- **Backend mock session & grading tests** (if running legacy unauthenticated tests, set `DISABLE_AUTH_FOR_TESTS=1`):
+  ```powershell
+  $env:DISABLE_AUTH_FOR_TESTS='1'; .\venv\Scripts\python.exe tests\test_reviewer_10_1_backend.py
+  ```
+- **UI & SPA parity checks:**
+  ```powershell
+  .\venv\Scripts\python.exe scripts\verify_m10_ui_quiz.py
+  .\venv\Scripts\python.exe scripts\verify_challenger2_ui.py
+  ```
+- **Database connectivity check:**
+  ```powershell
+  .\venv\Scripts\python.exe check_db.py
+  ```
 
-# Download the required SpaCy NLP model
-python -m spacy download en_core_web_md
-```
+## Documentation index
 
-### 4. Environment Variables
-Create a `.env` file in the root directory and add the following:
-```env
-# MongoDB Connection
-MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net"
-
-# AI API Keys
-GEMINI_API_KEY="your_gemini_api_key_here"
-GROQ_API_KEY="your_groq_api_key_here"
-ENABLE_LIVE_AI="0" # Set to 1 to enable external MCQ generation
-CORS_ORIGINS="http://localhost:3000,http://localhost:8000"
-MAX_UPLOAD_BYTES="10485760"
-
-# ONLY FOR WINDOWS LOCAL DEVELOPMENT (Leave blank for Cloud/Linux deployment)
-TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"
-POPPLER_PATH="C:\path\to\poppler\bin"
-```
-
-### 5. Run the Server
-Start the FastAPI server with hot-reloading:
-```bash
-uvicorn main:app --reload
-```
-The API will be available at `http://localhost:8000`. You can view the interactive Swagger API documentation at `http://localhost:8000/docs`.
-
-In a second terminal, run the maintained React frontend:
-```bash
-cd frontend
-npm install
-npm start
-```
-The frontend runs at `http://localhost:3000`; use **Try Mock Test** for a deterministic offline practice session or start the 120-minute assessment.
-
----
-
-## 📂 Project Structure
-
-```text
-ResuListic/
-├── main.py                     # FastAPI Application Entry Point
-├── requirements.txt            # Dependency Definitions
-├── docs/                       # Detailed System Documentation
-├── temp_uploads/               # Ephemeral storage for incoming files
-└── ml-services/
-    ├── builder/                # Assembles final JSON for MongoDB
-    ├── extraction/             # SpaCy NLP, Contact, and Section classifiers
-    ├── parser/                 # OCR, PDF, and DOCX routers
-    ├── schema/                 # Pydantic strict data models
-    ├── skill_test/             # Test generation, Circular logic, AI orchestrators
-    ├── job_predictor/          # Job Domain Classifier & Career Switch recommendations
-    └── salary_predictor/       # 4–30+ LPA Compensation Predictor
-```
-
----
-
-## ☁️ Cloud Deployment
-The Docker image builds the React frontend and serves that build through FastAPI. When deploying to a Linux-based Docker environment (e.g., Google Cloud Run, AWS ECS), `Poppler` and `Tesseract` use the system `PATH`; configure `MONGODB_URI`, `CORS_ORIGINS`, and AI keys at runtime.
-
+- [System architecture](docs/ARCHITECTURE.md) — High-level design, Mermaid data-flow diagram, and directory map.
+- [API reference](docs/API_REFERENCE.md) — All HTTP endpoints, auth/CSRF rules, request schemas, and responses.
+- [Data model](docs/DATA_MODEL.md) — MongoDB collections, indexes, TTL policies, and Pydantic schemas.
+- [How-to guides & troubleshooting](docs/GUIDES.md) — Local setup, email/DNS configuration, deployment, and common error fixes.
+- [Auth & DNS setup reference](docs/AUTH_SETUP.md) — Environment variables, MongoDB auth indexes, and SPF/DKIM/DMARC records.
+- [Datasets overview](docs/DATASETS.md) — Training datasets and preprocessing pipeline details.

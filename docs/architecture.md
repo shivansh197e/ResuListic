@@ -1,82 +1,41 @@
-# ResuListic (ResuMate) - System Architecture
+# System architecture
 
-## 1. High-Level System Overview
-ResuListic follows a modern, decoupled client-server architecture:
-- **Frontend:** React.js (Handles UI, File Uploads, Exam Interface, Auth).
-- **Backend:** FastAPI (Python 3.12). Serves as the central orchestrator for ML pipelines and API requests.
-- **Database:** MongoDB Atlas (NoSQL) for flexible document storage.
-- **AI/ML Layer:** Google Gemini 2.5 Flash (Generative AI) + SpaCy (NLP) + Tesseract (OCR).
+ResuListic is a single-service FastAPI application backed by MongoDB Atlas (`resulistic_db`), an NLP/ML pipeline in `ml-services/`, and a zero-build Vanilla JS SPA served from `static/`.
 
----
+## Request and data flow
 
-## 2. Component Architecture
-
-### A. Parser Engine (`ml-services/parser/`)
-Responsible for converting unstructured binary files into raw text.
-- **`text_extractor.py`**: Master router.
-- **`pdf_extractor.py`**: Uses `pdfplumber` for native PDF text extraction.
-- **`image_extractor.py`**: Uses `pytesseract` and OpenCV/Pillow for OCR fallback.
-- **`docx_extractor.py`**: Uses `python-docx`.
-
-### B. NLP Extraction Engine (`ml-services/extraction/`)
-Responsible for understanding the raw text.
-- **`section_classifier.py`**: Splits text into Experience, Education, Projects, etc.
-- **`contact_extractor.py`**: Regex-based extraction of emails, phones, and GitHub/LinkedIn links.
-- **`skills_extractor.py`**: Uses SpaCy (`en_core_web_md`) to map text against a dictionary of 170+ standardized tech skills. Separates them into High and Medium confidence.
-
-### C. Skill Test Orchestrator (`ml-services/skill_test/`)
-Responsible for assembling the dynamic assessments.
-- **`ai_question_generator.py`**: Prompts Gemini API to generate 5 Easy MCQs using Pydantic Structured Outputs.
-- **`circular_tracker.py`**: Manages the modulo-based pointer system for deterministic Hard questions.
-- **`question_selector.py`**: Assembles the final 25-question test session (20 Easy MCQs, 3 Mod Coding, 2 Hard Coding).
-
----
-
-## 3. Database Schema Design (MongoDB)
-
-### `resumes` Collection
-Stores the parsed candidate profile.
-```json
-{
-  "_id": "user_id_from_auth",
-  "status": "raw",
-  "profile": { "name": "...", "headline": "..." },
-  "contact": { "emails": [], "phones": [], "links": {} },
-  "sections": { "summary": "...", "experience": "..." },
-  "enrichment": {
-    "skills": { "high": [], "medium": [] },
-    "skill_test_result": null
-  }
-}
+```mermaid
+flowchart LR
+    U["Browser SPA (static/index.html + static/auth.js)"] -->|"HTTPS + __Host-session + X-CSRF-Token"| F["FastAPI Server (main.py)"]
+    F -->|"Email + OTP Auth & Sessions"| A["Auth Service (ml-services/auth/)"]
+    A -->|"Resend / Postmark / SMTP"| M["Transactional Email Provider"]
+    A -->|"users, sessions, auth_tokens, rate_limits"| DB[("MongoDB Atlas (resulistic_db)")]
+    F -->|"Resume Parsing & Taxonomy"| P["Builder & Extraction (ml-services/)"]
+    F -->|"20 AI MCQs + Code Grading"| G["Groq LLMs (qwen3.8-27b / gpt-oss)"]
+    F -->|"resumes, test_sessions, test_submissions, submissions"| DB
 ```
 
-### `questions_moderate` & `questions_hard` Collections
-Stores the predefined coding questions.
-```json
-{
-  "skill": "Python",
-  "index": 42,
-  "title": "Reverse Linked List",
-  "description": "Write a function to...",
-  "source": "manual",
-  "tags": ["dsa", "lists"]
-}
-```
+## Key architectural decisions
 
-### `user_test_state` Collection
-Tracks the Circular Linked List pointer for hard questions.
-```json
-{
-  "_id": { "user_id": "user_123", "skill": "Python" },
-  "hard_pointer": 12,
-  "test_count": 2,
-  "last_test_at": "2026-10-03T12:00:00Z"
-}
-```
+- **Single database (`resulistic_db`):** All user accounts, server-side sessions, OTP tokens, resumes, question banks, and submissions live in MongoDB via native PyMongo (`pymongo[srv]`).
+- **Hardened cookie + CSRF auth:** Session IDs use 256-bit CSPRNG tokens stored hashed in MongoDB and delivered via `HttpOnly; SameSite=Strict; Path=/` cookies (`__Host-session` over HTTPS) paired with a double-submit `X-CSRF-Token` header. No session tokens are stored in `localStorage` or `sessionStorage`.
+- **Zero-build production SPA:** `GET /` serves `static/index.html` and `/static/auth.js` directly from FastAPI without requiring a Node build step at runtime.
+- **Resilient degradation:** If MongoDB Atlas loses its Primary node (`ReplicaSetNoPrimary`), `AuthStore` trips a 30-second circuit breaker to an in-memory store, `/api/parse-resume` caches parsed profiles in `_parsed_resumes`, and `/api/start-test` builds live-AI sessions in `_mock_sessions`.
 
----
+## Top-level directory map
 
-## 4. Infrastructure & Deployment Architecture
-- **Containerization:** The FastAPI backend will be containerized using Docker. `Tesseract` and `Poppler-utils` will be installed at the OS level within the Debian-based Python image.
-- **Hosting (Proposed):** Google Cloud Run or AWS App Runner for auto-scaling serverless containers.
-- **Storage:** Ephemeral local storage `/temp_uploads` is used for processing resumes before immediate deletion.
+| Path | Purpose |
+|---|---|
+| `main.py` | FastAPI entry point, middleware, auth dependencies, and all `/api/*` routes |
+| `ml-services/auth/` | Email + OTP authentication, OWASP email normalization, PyMongo `AuthStore`, and mailers |
+| `ml-services/builder/` | Resume document assembly (`build_resume_document`) |
+| `ml-services/extraction/` | Skill taxonomy normalization (`get_canonical_skill`, `get_subtopics`) |
+| `ml-services/skill_test/` | Test session orchestration, Groq MCQ generation, code evaluation, and mock sessions |
+| `ml-services/job_predictor/` | Job domain classification and career switch recommendations |
+| `ml-services/salary_predictor/` | Salary band prediction (`predict_salary`, `predict_salary_for_user`) |
+| `ml-services/schema/` | Pydantic request/response and MongoDB document models |
+| `static/` | Production Vanilla JS SPA (`index.html`, `auth.js`, SVG brand assets) |
+| `frontend/` | Optional React + Tailwind source workspace |
+| `tests/` | Unit, integration, adversarial, and auth security test suites |
+| `scripts/` | UI parity, visual, and E2E verification scripts |
+| `docs/` | Architecture, API reference, data model, guides, and auth setup documentation |
