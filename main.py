@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Req
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
-from pymongo import MongoClient
+from pymongo import MongoClient, ReadPreference
 from dotenv import load_dotenv
 
 from datetime import datetime, timezone
@@ -55,8 +55,11 @@ from auth.db import AuthStore
 from auth.mailer import EmailProvider
 from auth.security import (
     ConfirmEmailChangeIn,
+    LoginPasswordIn,
     RequestEmailChangeIn,
     RequestOTPIn,
+    SignupRequestOTPIn,
+    SignupVerifyOTPIn,
     VerifyOTPIn,
     mask_email,
 )
@@ -107,12 +110,14 @@ try:
     client = MongoClient(
         MONGO_URI,
         tlsCAFile=certifi.where(),
+        read_preference=ReadPreference.SECONDARY_PREFERRED,
         serverSelectionTimeoutMS=5000,
         connectTimeoutMS=5000,
     )
 except Exception:
     client = MongoClient(
         MONGO_URI,
+        read_preference=ReadPreference.SECONDARY_PREFERRED,
         serverSelectionTimeoutMS=5000,
         connectTimeoutMS=5000,
     )
@@ -237,6 +242,51 @@ def auth_verify_otp(payload: VerifyOTPIn, req: Request, resp: Response):
         otp=payload.otp,
         ip=_client_ip(req),
         marketing_opt_in=payload.marketing_opt_in,
+    )
+    _set_auth_cookies(req, resp, data.pop("raw_session"), data["csrf_token"])
+    return data
+
+
+@app.post("/api/auth/login/password")
+def auth_login_password(payload: LoginPasswordIn, req: Request):
+    result = auth_service.login_with_password(
+        raw_email=payload.email,
+        password=payload.password,
+        ip=_client_ip(req),
+        marketing_opt_in=payload.marketing_opt_in,
+    )
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "1") == "1" and auth_mailer.provider == "console":
+        code = auth_mailer.dev_preview_otps.get(payload.email.strip().lower())
+        if code:
+            result["dev_otp"] = code
+    return result
+
+
+@app.post("/api/auth/signup/request-otp")
+def auth_signup_request_otp(payload: SignupRequestOTPIn, req: Request):
+    result = auth_service.signup_request_otp(
+        full_name=payload.full_name,
+        raw_email=payload.email,
+        password=payload.password,
+        country_code=payload.country_code,
+        phone_national=payload.phone_national,
+        tos_accepted=payload.tos_accepted,
+        marketing_opt_in=payload.marketing_opt_in,
+        ip=_client_ip(req),
+    )
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "1") == "1" and auth_mailer.provider == "console":
+        code = auth_mailer.dev_preview_otps.get(payload.email.strip().lower())
+        if code:
+            result["dev_otp"] = code
+    return result
+
+
+@app.post("/api/auth/signup/verify-otp")
+def auth_signup_verify_otp(payload: SignupVerifyOTPIn, req: Request, resp: Response):
+    data = auth_service.signup_verify_otp(
+        raw_email=payload.email,
+        otp=payload.otp,
+        ip=_client_ip(req),
     )
     _set_auth_cookies(req, resp, data.pop("raw_session"), data["csrf_token"])
     return data
@@ -483,13 +533,17 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
         pass
 
     try:
-        # 2. Verify DB primary availability before invoking full DB+AI orchestrator
-        db.command("ping")
+        # 2. Verify MongoDB read availability (works on Primary or Secondary) before generating session
+        db.questions_moderate.find_one({}, {"_id": 1})
         session_data = generate_test_session(db, request.user_id, skills_to_test, time_limit_minutes=120)
-        
-        # 3. Save the full session (including evaluation keys/answers) to the database securely
-        test_sessions_collection.insert_one(session_data)
-        
+
+        # 3. Save the full session to MongoDB if Primary is available, else keep in memory
+        try:
+            test_sessions_collection.insert_one(session_data)
+        except Exception as write_err:
+            print(f"[WARNING] MongoDB write failed in /api/start-test: {write_err}. Storing session in memory.")
+            _mock_sessions[session_data["session_id"]] = session_data
+
         # 4. Return ONLY the frontend-safe payload (which has answers stripped out)
         return session_data["frontend_payload"]
         

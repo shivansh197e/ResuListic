@@ -642,7 +642,7 @@ const goToStep = (step) => {
  renderStepper();
  renderStage();
 };
-const renderLoginGateway = () => window.ResuAuth?.renderLoginGateway({ S, sm, stageHdr, tag, d, esc, lbl, bPri, bSec, I });
+const renderLoginGateway = () => window.ResuAuth?.renderLoginGateway({ S, sm, stageHdr, tag, d, esc, lbl, btn, bSec, I });
 const renderStage = () => {
  const st = $('app-stepper');
  if (!S.authUser) { if (st) st.style.display = 'none'; renderLoginGateway(); return; }
@@ -900,7 +900,8 @@ const patchQPane = () => {
     `id="btn-run-judge" ${S.evaluating ? 'disabled' : ''}`) + lbl('AST check'))
    + `<div id="eval-result-slot">${evalHtml(S.evalResults[i], subj)}</div>`);
  }
- html('question-pane', d('stk', `${eTag(badge)}<h2>${esc(q.title || q.question || '')}</h2>${q.description ? safeHtml(q.description) : ''}`) + body
+ const fmtQ = (s) => (`<h2>${esc(s || '').replace(/```(\w*)\s*([\s\S]*?)```/g, (_, l, c) => `</h2>${l ? lbl(l.toUpperCase()) : ''}<pre class="code-blk"><code>${c.trim().replace(/;\s*(?=\S)/g, ';\n')}</code></pre><h2>`).replace(/`([^`]+)`/g, '<code>$1</code>')}</h2>`).replace(/<h2>\s*<\/h2>/g, '');
+ html('question-pane', d('stk', `${eTag(badge)}${fmtQ(q.title || q.question || '')}${q.description ? safeHtml(q.description) : ''}`) + body
   + d('bet bt', btn('b-sec', 'pq', `${I.IconChevronLeft(14)}Previous Question`, i === 0 ? 'disabled' : '')
    + (i === total - 1 ? btn('b-pri', 'sq', `${I.rocket(14)}Submit Assessment${I.check(14)}`, S.isSubmitting ? 'disabled' : '')
     : btn('b-drk', 'nq', `Next Question${I.IconChevronRight(14)}`))));
@@ -942,7 +943,8 @@ const handleSubmitQuiz = async (isAuto = false) => {
  try { S.quizResults = await api.submitTest({ session_id: sid || '', user_id: S.userId || 'user_123', answers: ans, auto_submitted: isAuto }); }
  catch (err) {
   if (err instanceof ApiHttpError && err.status === 409) { msg = 'Already submitted.'; kind = 'warning'; }
-  else { S.isSubmitting = false; showErrorPage(err, 'Assessment Submission Failed', 'Could not grade or submit your assessment.'); return; }
+  else if (err.status === 401) { patchHeader(); renderStage(); showToast('Session expired.', 'warning'); return; }
+  else { showErrorPage(err, 'Submission Failed', 'Submission failed.'); return; }
  } finally { S.isSubmitting = false; }
  clearSess();
  showToast(msg, kind); goToStep(4);

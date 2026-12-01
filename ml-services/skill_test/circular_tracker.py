@@ -33,21 +33,27 @@ def get_hard_questions(db: Database, user_id: str, skill: str, count: int = 2) -
 
     if state is None:
         pointer = random.randint(0, pool_size - 1)
-        db.user_test_state.insert_one({
-            "_id": state_key,
-            "hard_pointer": pointer,
-            "test_count": 1,
-            "last_test_at": datetime.now(timezone.utc).isoformat(),
-        })
+        try:
+            db.user_test_state.insert_one({
+                "_id": state_key,
+                "hard_pointer": pointer,
+                "test_count": 1,
+                "last_test_at": datetime.now(timezone.utc).isoformat(),
+            })
+        except Exception:
+            pass
     else:
         pointer = (state.get("hard_pointer", 0) + count) % pool_size
-        db.user_test_state.update_one(
-            {"_id": state_key},
-            {
-                "$set": {"hard_pointer": pointer, "last_test_at": datetime.now(timezone.utc).isoformat()},
-                "$inc": {"test_count": 1}
-            }
-        )
+        try:
+            db.user_test_state.update_one(
+                {"_id": state_key},
+                {
+                    "$set": {"hard_pointer": pointer, "last_test_at": datetime.now(timezone.utc).isoformat()},
+                    "$inc": {"test_count": 1}
+                }
+            )
+        except Exception:
+            pass
 
     fetch_count = min(count, pool_size)
     indices = [(pointer + i) % pool_size for i in range(fetch_count)]

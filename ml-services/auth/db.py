@@ -185,8 +185,8 @@ class AuthStore:
                         return dict(t)
                 return None
 
-    def record_failed_otp_attempt(self, email_canonical: str, kind: str) -> None:
-        """Increment failed attempts on latest active token and invalidate at >= 5."""
+    def record_failed_otp_attempt(self, email_canonical: str, kind: str) -> int:
+        """Increment failed attempts on latest active token, invalidate at >= 5, and return remaining attempts."""
         now = _utcnow()
         try:
             self._check_db()
@@ -196,8 +196,13 @@ class AuthStore:
                 sort=[("created_at", -1)],
                 return_document=ReturnDocument.AFTER,
             )
-            if doc and int(doc.get("attempts", 0)) >= int(doc.get("max_attempts", 5)):
+            if not doc:
+                return 0
+            max_att = int(doc.get("max_attempts", 5))
+            att = int(doc.get("attempts", 0))
+            if att >= max_att:
                 self.db.auth_tokens.update_one({"_id": doc["_id"]}, {"$set": {"used_at": now}})
+            return max(0, max_att - att)
         except PyMongoError:
             self._trip_db()
             with self._lock:
@@ -207,9 +212,12 @@ class AuthStore:
                 ]
                 if active:
                     t = max(active, key=lambda x: x["created_at"])
+                    max_att = int(t.get("max_attempts", 5))
                     t["attempts"] = int(t.get("attempts", 0)) + 1
-                    if t["attempts"] >= int(t.get("max_attempts", 5)):
+                    if t["attempts"] >= max_att:
                         t["used_at"] = now
+                    return max(0, max_att - t["attempts"])
+                return 0
 
     # ── Users ────────────────────────────────────────────────────
     def get_user_by_email(self, email_canonical: str) -> Optional[dict[str, Any]]:
@@ -239,6 +247,9 @@ class AuthStore:
         email_canonical: str,
         consent_version: str,
         marketing_opt_in: bool,
+        full_name: Optional[str] = None,
+        phone_e164: Optional[str] = None,
+        password_hash: Optional[str] = None,
     ) -> dict[str, Any]:
         now = _utcnow()
         new_id = f"usr_{uuid.uuid4().hex[:12]}"
@@ -246,22 +257,31 @@ class AuthStore:
             self._ensure_indexes()
             existing = self.db.users.find_one({"email_canonical": email_canonical})
             if existing:
-                self.db.users.update_one(
-                    {"_id": existing["_id"]},
-                    {
-                        "$set": {
-                            "email_raw": email_raw,
-                            "email_verified_at": existing.get("email_verified_at") or now,
-                            "updated_at": now,
-                            "deleted_at": None,
-                        }
-                    },
-                )
+                updates = {
+                    "email_raw": email_raw,
+                    "email_verified_at": existing.get("email_verified_at") or now,
+                    "updated_at": now,
+                    "deleted_at": None,
+                }
+                if full_name:
+                    updates["full_name"] = full_name
+                if phone_e164:
+                    updates["phone_e164"] = phone_e164
+                if password_hash:
+                    updates["password_hash"] = password_hash
+                if full_name or phone_e164:
+                    updates["consent_version"] = consent_version
+                    updates["consented_at"] = now
+                    updates["marketing_opt_in"] = bool(marketing_opt_in)
+                self.db.users.update_one({"_id": existing["_id"]}, {"$set": updates})
                 return self.db.users.find_one({"_id": existing["_id"]})
             doc = {
                 "_id": new_id,
+                "full_name": full_name or "",
                 "email_raw": email_raw,
                 "email_canonical": email_canonical,
+                "phone_e164": phone_e164 or "",
+                "password_hash": password_hash or "",
                 "email_verified_at": now,
                 "created_at": now,
                 "updated_at": now,
@@ -285,11 +305,24 @@ class AuthStore:
                     existing["email_verified_at"] = existing.get("email_verified_at") or now
                     existing["updated_at"] = now
                     existing["deleted_at"] = None
+                    if full_name:
+                        existing["full_name"] = full_name
+                    if phone_e164:
+                        existing["phone_e164"] = phone_e164
+                    if password_hash:
+                        existing["password_hash"] = password_hash
+                    if full_name or phone_e164:
+                        existing["consent_version"] = consent_version
+                        existing["consented_at"] = now
+                        existing["marketing_opt_in"] = bool(marketing_opt_in)
                     return dict(existing)
                 doc = {
                     "_id": new_id,
+                    "full_name": full_name or "",
                     "email_raw": email_raw,
                     "email_canonical": email_canonical,
+                    "phone_e164": phone_e164 or "",
+                    "password_hash": password_hash or "",
                     "email_verified_at": now,
                     "created_at": now,
                     "updated_at": now,

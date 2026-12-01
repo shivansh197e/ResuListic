@@ -14,10 +14,13 @@ from .security import (
     constant_time_equals,
     generate_otp,
     generate_token,
+    hash_password,
     hash_secret,
     log_auth_event,
     mask_email,
     normalize_email,
+    normalize_phone_e164,
+    verify_password,
 )
 
 OTP_TTL_MINUTES = 10
@@ -125,8 +128,147 @@ class AuthService:
         return {
             "user": {
                 "user_id": user["_id"],
+                "full_name": user.get("full_name", ""),
                 "email": user["email_raw"],
                 "email_masked": mask_email(user["email_raw"]),
+                "phone_e164": user.get("phone_e164", ""),
+                "email_verified": True,
+                "consent_version": user.get("consent_version", CONSENT_VERSION),
+            },
+            **session_info,
+        }
+
+    def login_with_password(self, raw_email: str, password: str, ip: str, marketing_opt_in: bool = False) -> dict[str, Any]:
+        """Step 1 of Password + OTP Sign In: verify Argon2id password, then send 6-digit Email OTP."""
+        try:
+            email_raw, email_canonical = normalize_email(raw_email)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+        if not self.store.check_and_increment_rate_limit(f"pw_login:ip:{ip}", limit=20, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many login attempts. Please try again later.")
+        if not self.store.check_and_increment_rate_limit(f"pw_login:email:{email_canonical}", limit=8, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many login attempts. Please try again later.")
+
+        user = self.store.get_user_by_email(email_canonical)
+        p_hash = user.get("password_hash", "") if (user and user.get("deleted_at") is None) else ""
+        if not verify_password(p_hash, password):
+            log_auth_event("password_login_failed", email=email_canonical, ip=ip)
+            raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+        return self.request_otp(email_raw, ip=ip, marketing_opt_in=marketing_opt_in)
+
+    def signup_request_otp(
+        self,
+        full_name: str,
+        raw_email: str,
+        password: str,
+        country_code: str,
+        phone_national: str,
+        tos_accepted: bool,
+        marketing_opt_in: bool,
+        ip: str,
+    ) -> dict[str, Any]:
+        started = time.monotonic()
+        if not tos_accepted:
+            raise HTTPException(status_code=422, detail="You must accept the Terms of Service and Privacy Policy.")
+        try:
+            email_raw, email_canonical = normalize_email(raw_email)
+            phone_e164 = normalize_phone_e164(country_code, phone_national)
+            pw_hash = hash_password(password)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+        if not self.store.check_and_increment_rate_limit(f"signup_req:ip:{ip}", limit=20, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many signup requests. Please try again later.")
+        if not self.store.check_and_increment_rate_limit(f"signup_req:email:{email_canonical}", limit=5, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many signup requests. Please try again later.")
+
+        now = _utcnow()
+        existing_tok = self.store.latest_active_token(email_canonical, "signup_otp")
+        cooldown_hit = False
+        if existing_tok:
+            created = _as_aware(existing_tok.get("created_at"))
+            if created and (now - created).total_seconds() < RESEND_COOLDOWN_SECONDS:
+                cooldown_hit = True
+
+        if not cooldown_hit:
+            otp = generate_otp()
+            tok_doc = {
+                "_id": f"tok_{uuid.uuid4().hex[:16]}",
+                "kind": "signup_otp",
+                "email_canonical": email_canonical,
+                "token_hash": hash_secret(f"{email_canonical}:{otp}"),
+                "pending_signup": {
+                    "full_name": full_name.strip(),
+                    "email_raw": email_raw,
+                    "phone_e164": phone_e164,
+                    "password_hash": pw_hash,
+                    "consent_version": CONSENT_VERSION,
+                    "marketing_opt_in": bool(marketing_opt_in),
+                },
+                "attempts": 0,
+                "max_attempts": 5,
+                "created_at": now,
+                "expires_at": now + timedelta(minutes=OTP_TTL_MINUTES),
+                "used_at": None,
+            }
+            self.store.create_auth_token(tok_doc)
+            self.mailer.send_otp(email_raw, otp, ttl_minutes=OTP_TTL_MINUTES)
+            log_auth_event("signup_otp_sent", email=email_canonical, ip=ip)
+        else:
+            _ = hash_secret(f"{email_canonical}:{generate_otp()}")
+            log_auth_event("signup_otp_cooldown", email=email_canonical, ip=ip)
+
+        elapsed = time.monotonic() - started
+        if elapsed < 0.08:
+            time.sleep(0.08 - elapsed)
+
+        return {
+            "message": "If that email is valid, a 6-digit verification code has been sent to your email.",
+            "email_masked": mask_email(email_raw),
+            "expires_in_seconds": OTP_TTL_MINUTES * 60,
+            "cooldown_seconds": RESEND_COOLDOWN_SECONDS,
+            "remaining_attempts": 5,
+        }
+
+    def signup_verify_otp(self, raw_email: str, otp: str, ip: str) -> dict[str, Any]:
+        try:
+            email_raw, email_canonical = normalize_email(raw_email)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+
+        if not self.store.check_and_increment_rate_limit(f"signup_ver:ip:{ip}", limit=25, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many verification attempts. Please try again later.")
+        if not self.store.check_and_increment_rate_limit(f"signup_ver:email:{email_canonical}", limit=10, window_seconds=600):
+            raise HTTPException(status_code=429, detail="Too many verification attempts. Please request a new code.")
+
+        token_hash = hash_secret(f"{email_canonical}:{otp}")
+        redeemed = self.store.redeem_token_atomic(email_canonical, "signup_otp", token_hash)
+        if not redeemed:
+            rem = self.store.record_failed_otp_attempt(email_canonical, "signup_otp")
+            log_auth_event("signup_otp_failed", email=email_canonical, ip=ip, detail=f"remaining={rem}")
+            raise HTTPException(status_code=401, detail=f"Invalid or expired verification code. {rem} attempts remaining.")
+
+        pending = redeemed.get("pending_signup") or {}
+        user = self.store.upsert_verified_user(
+            email_raw=pending.get("email_raw", email_raw),
+            email_canonical=email_canonical,
+            consent_version=pending.get("consent_version", CONSENT_VERSION),
+            marketing_opt_in=bool(pending.get("marketing_opt_in", False)),
+            full_name=pending.get("full_name"),
+            phone_e164=pending.get("phone_e164"),
+            password_hash=pending.get("password_hash"),
+        )
+        session_info = self._issue_new_session(user["_id"], email_canonical)
+        log_auth_event("signup_verified", email=email_canonical, ip=ip)
+        return {
+            "user": {
+                "user_id": user["_id"],
+                "full_name": user.get("full_name", ""),
+                "email": user["email_raw"],
+                "email_masked": mask_email(user["email_raw"]),
+                "phone_e164": user.get("phone_e164", ""),
                 "email_verified": True,
                 "consent_version": user.get("consent_version", CONSENT_VERSION),
             },

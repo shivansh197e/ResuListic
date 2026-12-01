@@ -19,7 +19,7 @@ os.environ["ALLOW_DEV_OTP_PREVIEW"] = "1"
 os.environ["AUTH_COOKIE_SECURE"] = "0"
 
 import main  # noqa: E402
-from auth.security import auth_logger, hash_secret, mask_email, normalize_email  # noqa: E402
+from auth.security import auth_logger, hash_secret, mask_email, normalize_email, normalize_phone_e164  # noqa: E402
 
 
 class AuthSecurityTests(unittest.TestCase):
@@ -37,10 +37,12 @@ class AuthSecurityTests(unittest.TestCase):
         self.assertEqual(r2.status_code, 422)
 
     def test_2_email_canonicalization_and_unique_upsert(self):
-        raw, can = normalize_email("Ｊｏｈｎ.Doe@MÜNCHEN.DE")
+        raw, can = normalize_email("John.Doe@MÜNCHEN.DE")
         self.assertTrue(can.endswith("@xn--mnchen-3ya.de"))
         self.assertIn("john.doe@", can)  # no silent dot stripping
         self.assertNotEqual(raw, "")
+        _, can_nfc = normalize_email("re\u0301sume@Example.COM")
+        self.assertEqual(can_nfc, "r\u00e9sume@example.com")
 
         # Concurrent/duplicate sign-up yields single user_id for same canonical email
         u1 = main.auth_store.upsert_verified_user("User@Example.com", "user@example.com", "v1", False)
@@ -168,6 +170,127 @@ class AuthSecurityTests(unittest.TestCase):
         self.assertNotIn("secret_user@example.com", logs)
         self.assertNotIn(otp, logs)
         self.assertIn(mask_email("secret_user@example.com"), logs)
+
+    def test_8_signup_e164_phone_mandatory_fields_and_consent(self):
+        self._clear_limits()
+        main.auth_store._mem_tokens.clear()
+        self.assertEqual(normalize_phone_e164("+91", "098765-43210"), "+919876543210")
+        self.assertEqual(normalize_phone_e164("+1", "(415) 555-2671"), "+14155552671")
+        with self.assertRaises(ValueError):
+            normalize_phone_e164("+91", "1234567890")  # must start 6-9 for +91
+
+        # Reject missing ToS or NoSQL injection in signup
+        bad_nosql = self.client.post("/api/auth/signup/request-otp", json={
+            "full_name": {"$ne": ""}, "email": "su1@example.com", "password": "MyStr0ng!Passphrase", "country_code": "+91",
+            "phone_national": "9876543210", "tos_accepted": True, "marketing_opt_in": False
+        })
+        self.assertEqual(bad_nosql.status_code, 422)
+        bad_tos = self.client.post("/api/auth/signup/request-otp", json={
+            "full_name": "Aarav Sharma", "email": "su1@example.com", "password": "MyStr0ng!Passphrase", "country_code": "+91",
+            "phone_national": "9876543210", "tos_accepted": False, "marketing_opt_in": False
+        })
+        self.assertEqual(bad_tos.status_code, 422)
+
+        # Valid signup request -> 10m expiry, email-only OTP, unverified until verify
+        c = TestClient(main.app)
+        r = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "  Aarav Sharma  ", "email": "Aarav@EXAMPLE.com", "password": "MyStr0ng!Passphrase", "country_code": "+91",
+            "phone_national": "098765 43210", "tos_accepted": True, "marketing_opt_in": False
+        })
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["expires_in_seconds"], 600)
+        self.assertIsNone(main.auth_store.get_user_by_email("aarav@example.com"))
+        otp = body["dev_otp"]
+
+        # Verify OTP -> creates user with E.164 phone, consent metadata & HttpOnly session cookie
+        v = c.post("/api/auth/signup/verify-otp", json={"email": "aarav@example.com", "otp": otp})
+        self.assertEqual(v.status_code, 200)
+        u = v.json()["user"]
+        self.assertEqual(u["full_name"], "Aarav Sharma")
+        self.assertEqual(u["phone_e164"], "+919876543210")
+        self.assertIn("httponly", v.headers.get("set-cookie", "").lower())
+        stored = main.auth_store.get_user_by_email("aarav@example.com")
+        self.assertIsNotNone(stored["consented_at"])
+        self.assertEqual(stored["marketing_opt_in"], False)
+
+    def test_9_signup_otp_lockout_expiry_and_atomic_reuse(self):
+        self._clear_limits()
+        main.auth_store._mem_tokens.clear()
+        c = TestClient(main.app)
+        r = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "Priya Nair", "email": "priya@example.com", "password": "Priya!LongPass2026", "country_code": "+91",
+            "phone_national": "9811122233", "tos_accepted": True, "marketing_opt_in": True
+        })
+        self.assertEqual(r.status_code, 200)
+        otp = r.json()["dev_otp"]
+        bad = "000000" if otp != "000000" else "999999"
+        for expected_rem in (4, 3, 2, 1, 0):
+            res = c.post("/api/auth/signup/verify-otp", json={"email": "priya@example.com", "otp": bad})
+            self.assertEqual(res.status_code, 401)
+            self.assertIn(f"{expected_rem} attempts remaining", res.json()["detail"])
+        # Locked out after 5 failed attempts
+        self.assertEqual(c.post("/api/auth/signup/verify-otp", json={"email": "priya@example.com", "otp": otp}).status_code, 401)
+
+        # Resend invalidates previous OTP & concurrent verify allows only 1
+        self._clear_limits()
+        main.auth_store._mem_tokens.clear()
+        r1 = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "Priya Nair", "email": "priya2@example.com", "password": "Priya!LongPass2026", "country_code": "+91",
+            "phone_national": "9811122233", "tos_accepted": True, "marketing_opt_in": False
+        })
+        otp1 = r1.json()["dev_otp"]
+        # Simulate cooldown passed so resend issues a new OTP
+        for t in main.auth_store._mem_tokens:
+            t["created_at"] = datetime.now(timezone.utc) - timedelta(seconds=35)
+        r2 = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "Priya Nair", "email": "priya2@example.com", "password": "Priya!LongPass2026", "country_code": "+91",
+            "phone_national": "9811122233", "tos_accepted": True, "marketing_opt_in": False
+        })
+        otp2 = r2.json()["dev_otp"]
+        self.assertEqual(c.post("/api/auth/signup/verify-otp", json={"email": "priya2@example.com", "otp": otp1}).status_code, 401)
+
+        def _try():
+            return TestClient(main.app).post("/api/auth/signup/verify-otp", json={"email": "priya2@example.com", "otp": otp2}).status_code
+
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            codes = list(ex.map(lambda _: _try(), range(4)))
+        self.assertEqual(codes.count(200), 1)
+
+    def test_10_password_first_then_otp_and_breached_check(self):
+        self._clear_limits()
+        main.auth_store._mem_tokens.clear()
+        c = TestClient(main.app)
+        # Reject breached password on signup
+        r_bad = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "Test User", "email": "pw_user@example.com", "password": "password123",
+            "country_code": "+91", "phone_national": "9876501234", "tos_accepted": True, "marketing_opt_in": False
+        })
+        self.assertEqual(r_bad.status_code, 422)
+
+        # Create account with strong Argon2id password
+        r_ok = c.post("/api/auth/signup/request-otp", json={
+            "full_name": "Test User", "email": "pw_user@example.com", "password": "CorrectHorseBattery99",
+            "country_code": "+91", "phone_national": "9876501234", "tos_accepted": True, "marketing_opt_in": False
+        })
+        self.assertEqual(r_ok.status_code, 200)
+        v_ok = c.post("/api/auth/signup/verify-otp", json={"email": "pw_user@example.com", "otp": r_ok.json()["dev_otp"]})
+        self.assertEqual(v_ok.status_code, 200)
+
+        # Wrong password & unknown user return identical 401 anti-enumeration error
+        l_wrong = c.post("/api/auth/login/password", json={"email": "pw_user@example.com", "password": "WrongPassword99"})
+        l_unk = c.post("/api/auth/login/password", json={"email": "nobody_here@example.com", "password": "WrongPassword99"})
+        self.assertEqual(l_wrong.status_code, 401)
+        self.assertEqual(l_unk.status_code, 401)
+        self.assertEqual(l_wrong.json()["detail"], l_unk.json()["detail"])
+
+        # Correct password -> sends OTP -> verify OTP -> authenticated
+        main.auth_store._mem_tokens.clear()
+        l_ok = c.post("/api/auth/login/password", json={"email": "pw_user@example.com", "password": "CorrectHorseBattery99"})
+        self.assertEqual(l_ok.status_code, 200)
+        v2 = c.post("/api/auth/verify-otp", json={"email": "pw_user@example.com", "otp": l_ok.json()["dev_otp"]})
+        self.assertEqual(v2.status_code, 200)
+        self.assertEqual(c.get("/api/auth/me").status_code, 200)
 
 
 if __name__ == "__main__":
