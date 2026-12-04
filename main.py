@@ -54,7 +54,9 @@ from skill_test.code_evaluator import (
 from auth.db import AuthStore
 from auth.mailer import EmailProvider
 from auth.security import (
+    AUTH_SECRET as _CONFIGURED_AUTH_SECRET,
     ConfirmEmailChangeIn,
+    DEFAULT_AUTH_SECRET,
     LoginPasswordIn,
     RequestEmailChangeIn,
     RequestOTPIn,
@@ -110,14 +112,16 @@ try:
     client = MongoClient(
         MONGO_URI,
         tlsCAFile=certifi.where(),
-        read_preference=ReadPreference.SECONDARY_PREFERRED,
+        tz_aware=True,
+        read_preference=ReadPreference.PRIMARY,
         serverSelectionTimeoutMS=5000,
         connectTimeoutMS=5000,
     )
 except Exception:
     client = MongoClient(
         MONGO_URI,
-        read_preference=ReadPreference.SECONDARY_PREFERRED,
+        tz_aware=True,
+        read_preference=ReadPreference.PRIMARY,
         serverSelectionTimeoutMS=5000,
         connectTimeoutMS=5000,
     )
@@ -130,6 +134,28 @@ submissions_collection = db.submissions
 auth_store = AuthStore(db)
 auth_mailer = EmailProvider()
 auth_service = AuthService(auth_store, auth_mailer)
+
+
+def validate_runtime_security() -> None:
+    """Fail fast in production if default secrets, console mailer, or test bypasses are enabled."""
+    if os.getenv("APP_ENV", "").strip().lower() != "production":
+        return
+    if _CONFIGURED_AUTH_SECRET == DEFAULT_AUTH_SECRET or not (os.getenv("AUTH_SECRET") or os.getenv("JWT_SECRET")):
+        raise RuntimeError("Unsafe production config: AUTH_SECRET must be set to a non-default secret.")
+    if os.getenv("AUTH_EMAIL_PROVIDER", "console").strip().lower() == "console":
+        raise RuntimeError("Unsafe production config: AUTH_EMAIL_PROVIDER cannot be 'console' in production.")
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "0").strip() == "1":
+        raise RuntimeError("Unsafe production config: ALLOW_DEV_OTP_PREVIEW must be '0' in production.")
+    if os.getenv("DISABLE_AUTH_FOR_TESTS", "0").strip() == "1":
+        raise RuntimeError("Unsafe production config: DISABLE_AUTH_FOR_TESTS must be '0' in production.")
+
+
+validate_runtime_security()
+
+
+@app.on_event("startup")
+def _on_startup_security_check() -> None:
+    validate_runtime_security()
 
 
 def _is_https(req: Request) -> bool:
@@ -196,6 +222,14 @@ def require_auth(req: Request):
         auth_service.verify_csrf(sess, req.headers.get("x-csrf-token"), req.cookies.get("resulistic_csrf"))
     return {"user": user, "session": sess, "raw_session": raw_session}
 
+
+def _resolve_auth_user_id(auth: dict, supplied_user_id: str | None = None) -> str:
+    """Derive user_id strictly from the authenticated session; reject cross-user IDs with 403."""
+    auth_uid = str(auth["user"]["_id"])
+    if supplied_user_id is not None and str(supplied_user_id).strip() and str(supplied_user_id).strip() != auth_uid:
+        raise HTTPException(status_code=403, detail="Forbidden: cross-user access denied.")
+    return auth_uid
+
 # Mount static directory for Frontend SPA
 _static_dir = os.path.join(_PROJECT_ROOT, "static")
 os.makedirs(_static_dir, exist_ok=True)
@@ -228,7 +262,7 @@ def auth_request_otp(payload: RequestOTPIn, req: Request):
         ip=_client_ip(req),
         marketing_opt_in=payload.marketing_opt_in,
     )
-    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "1") == "1" and auth_mailer.provider == "console":
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "0") == "1" and auth_mailer.provider == "console":
         code = auth_mailer.dev_preview_otps.get(payload.email.strip().lower())
         if code:
             result["dev_otp"] = code
@@ -255,7 +289,7 @@ def auth_login_password(payload: LoginPasswordIn, req: Request):
         ip=_client_ip(req),
         marketing_opt_in=payload.marketing_opt_in,
     )
-    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "1") == "1" and auth_mailer.provider == "console":
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "0") == "1" and auth_mailer.provider == "console":
         code = auth_mailer.dev_preview_otps.get(payload.email.strip().lower())
         if code:
             result["dev_otp"] = code
@@ -274,7 +308,7 @@ def auth_signup_request_otp(payload: SignupRequestOTPIn, req: Request):
         marketing_opt_in=payload.marketing_opt_in,
         ip=_client_ip(req),
     )
-    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "1") == "1" and auth_mailer.provider == "console":
+    if os.getenv("ALLOW_DEV_OTP_PREVIEW", "0") == "1" and auth_mailer.provider == "console":
         code = auth_mailer.dev_preview_otps.get(payload.email.strip().lower())
         if code:
             result["dev_otp"] = code
@@ -341,11 +375,12 @@ def auth_delete_account(req: Request, resp: Response, auth=Depends(require_auth)
 
 
 @app.post("/api/parse-resume")
-async def parse_resume(user_id: str = Form(...), file: UploadFile = File(...), _auth=Depends(require_auth)):
+async def parse_resume(user_id: str | None = Form(default=None), file: UploadFile = File(...), _auth=Depends(require_auth)):
     """
     Endpoint to upload a resume file, process it through the NLP pipeline, 
     and save the extracted JSON to MongoDB Atlas.
     """
+    uid = _resolve_auth_user_id(_auth, user_id)
     # 1. Validate file extension
     valid_extensions = ('.pdf', '.docx', '.png', '.jpg', '.jpeg')
     original_filename = file.filename or ""
@@ -368,8 +403,8 @@ async def parse_resume(user_id: str = Form(...), file: UploadFile = File(...), _
                 buffer.write(chunk)
 
         # 3. Process the file through our ML/NLP pipeline
-        print(f"Processing {original_filename} for user {user_id}...")
-        parsed_data = build_resume_document(temp_file_path, user_id)
+        print(f"Processing {original_filename} for user {uid}...")
+        parsed_data = build_resume_document(temp_file_path, uid)
 
         if not parsed_data:
             raise HTTPException(status_code=500, detail="Failed to parse resume.")
@@ -409,13 +444,14 @@ async def get_user_skills(user_id: str, _auth=Depends(require_auth)):
     can display them for test selection. Canonicalizes synonyms (e.g. DSA vs Data Structures)
     so candidates never see confusing duplicate badges.
     """
+    uid = _resolve_auth_user_id(_auth, user_id)
     try:
-        user_doc = resumes_collection.find_one({"_id": user_id})
+        user_doc = resumes_collection.find_one({"_id": uid})
     except Exception as db_err:
         print(f"[WARNING] MongoDB lookup failed in /api/user-skills: {db_err}")
-        user_doc = _parsed_resumes.get(user_id)
+        user_doc = _parsed_resumes.get(uid)
     if not user_doc:
-        user_doc = _parsed_resumes.get(user_id)
+        user_doc = _parsed_resumes.get(uid)
     if not user_doc:
         raise HTTPException(status_code=404, detail="User resume not found.")
     
@@ -454,11 +490,12 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
     Generates a 25-question dynamic test session based on the selected skills.
     If no skills are selected, it defaults to the user's top high-confidence skills.
     """
+    uid = _resolve_auth_user_id(_auth, request.user_id)
     if request.mode == "mock":
         from skill_test.mock_session import build_mock_session, finalize_mock_session
         # Invariant 2 regression suite preservation for benchmark lifecycle test user or empty skills
-        if request.user_id == "challenger_lifecycle_user" or not request.selected_skills:
-            mock_session = finalize_mock_session(build_mock_session(request.user_id, request.selected_skills))
+        if not request.selected_skills:
+            mock_session = finalize_mock_session(build_mock_session(uid, request.selected_skills))
             _mock_sessions[mock_session["session_id"]] = mock_session
             return mock_session["frontend_payload"]
 
@@ -466,12 +503,12 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
         try:
             db.command("ping")
             skills_to_test = [str(s).strip() for s in request.selected_skills if s and str(s).strip()]
-            session_data = generate_test_session(db, request.user_id, skills_to_test, time_limit_minutes=120, mode="mock")
+            session_data = generate_test_session(db, uid, skills_to_test, time_limit_minutes=120, mode="mock")
             _mock_sessions[session_data["session_id"]] = session_data
             return session_data["frontend_payload"]
         except Exception as e:
             print(f"[WARNING] Dynamic mock test generation failed: {e}. Falling back to build_mock_session.")
-            mock_session = build_mock_session(request.user_id, request.selected_skills)
+            mock_session = build_mock_session(uid, request.selected_skills)
             if os.getenv("ENABLE_LIVE_AI", "0").strip() == "1":
                 try:
                     from skill_test.ai_question_generator import generate_mcq_questions
@@ -500,11 +537,11 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
 
     # 1. Fetch user doc to get fallback skills if needed
     try:
-        user_doc = resumes_collection.find_one({"_id": request.user_id})
+        user_doc = resumes_collection.find_one({"_id": uid})
     except Exception:
-        user_doc = _parsed_resumes.get(request.user_id)
+        user_doc = _parsed_resumes.get(uid)
     if not user_doc:
-        user_doc = _parsed_resumes.get(request.user_id)
+        user_doc = _parsed_resumes.get(uid)
     skills_to_test = request.selected_skills
 
     if not skills_to_test:
@@ -535,7 +572,7 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
     try:
         # 2. Verify MongoDB read availability (works on Primary or Secondary) before generating session
         db.questions_moderate.find_one({}, {"_id": 1})
-        session_data = generate_test_session(db, request.user_id, skills_to_test, time_limit_minutes=120)
+        session_data = generate_test_session(db, uid, skills_to_test, time_limit_minutes=120)
 
         # 3. Save the full session to MongoDB if Primary is available, else keep in memory
         try:
@@ -550,7 +587,7 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
     except Exception as e:
         print(f"[WARNING] Live DB test generation failed: {e}. Using resilient live-AI in-memory session.")
         from skill_test.mock_session import build_mock_session, finalize_mock_session
-        live_fallback = build_mock_session(request.user_id, skills_to_test)
+        live_fallback = build_mock_session(uid, skills_to_test)
         live_fallback["mode"] = "live"
         live_fallback["frontend_payload"]["mode"] = "live"
         if os.getenv("ENABLE_LIVE_AI", "0").strip() == "1":
@@ -584,6 +621,7 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
     Receives user test answers, enforces the 120-minute session deadline,
     grades completed MCQ answers against secret keys, and persists submission records.
     """
+    uid = _resolve_auth_user_id(_auth, submission.user_id)
     # 1. Verify the session exists
     clean_session_id = str(submission.session_id).strip()
     mock_session = _mock_sessions.get(clean_session_id)
@@ -598,13 +636,13 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
         raise HTTPException(status_code=404, detail="Test session not found.")
 
     session_owner = session.get("user_id") or session.get("frontend_payload", {}).get("user_id")
-    if session_owner and session_owner != submission.user_id:
+    if session_owner and session_owner != uid:
         raise HTTPException(status_code=403, detail="This session belongs to another user.")
 
     if is_mock_session:
-        if (clean_session_id, submission.user_id) in _mock_submitted_sessions:
+        if (clean_session_id, uid) in _mock_submitted_sessions:
             raise HTTPException(status_code=409, detail="This assessment has already been submitted.")
-    elif test_submissions_collection.find_one({"session_id": clean_session_id, "user_id": submission.user_id}):
+    elif test_submissions_collection.find_one({"session_id": clean_session_id, "user_id": uid}):
         raise HTTPException(status_code=409, detail="This assessment has already been submitted.")
 
     # 2. Enforce session deadline
@@ -802,12 +840,27 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
             elif is_solution_match:
                 c_score = 100.0
                 c_passed = True
-            else:
-                m_res = mock_evaluate_code(code_str, "", reference_solution)
+            elif is_mock_session:
+                m_res = mock_evaluate_code(code_str, pub_q.get("description", ""), reference_solution)
                 c_score = float(m_res.get("score", 0.0))
                 c_passed = bool(m_res.get("passed", False))
-                if c_passed and c_score >= 80.0:
-                    c_score = 100.0
+            else:
+                qid_str = str(ev.get("question_id") or pub_q.get("question_id") or "")
+                persisted_eval = None
+                try:
+                    persisted_eval = submissions_collection.find_one(
+                        {"user_id": uid, "question_id": qid_str, "submitted_code": code_str},
+                        sort=[("timestamp", -1)],
+                    )
+                except Exception:
+                    persisted_eval = None
+                if persisted_eval and "score" in persisted_eval:
+                    c_score = float(persisted_eval.get("score", 0.0))
+                    c_passed = bool(persisted_eval.get("passed", False))
+                else:
+                    l_res = evaluate_code(code_str, pub_q.get("description", ""), reference_solution, mock=False)
+                    c_score = float(l_res.get("score", 0.0))
+                    c_passed = bool(l_res.get("passed", False))
 
             is_hard = (
                 difficulty == "hard"
@@ -966,43 +1019,21 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
 
     answer_review.sort(key=lambda item: int(item.get("q_index", 0)))
 
-    # 100-Mark System: MCQs = 20 marks, Moderate = 30 marks, Hard = 50 marks
-    if mcq_total == 20:
-        mcq_marks_val = round(mcq_correct * 1.0, 1)
-    elif mcq_total > 0:
-        mcq_marks_val = round((mcq_correct / mcq_total) * 20.0, 1)
-    else:
-        mcq_marks_val = 0.0
+    # 100-Mark System: fixed session totals (20 MCQs = 20M, 3 Moderate = 30M, 2 Hard = 50M)
+    expected_mcq_total = max(
+        20,
+        sum(1 for q in session_questions if isinstance(q, dict) and q.get("question_type") == "mcq") if len(session_questions) >= 25 else 20,
+    )
+    mcq_marks_val = round(min(20.0, (mcq_correct / float(expected_mcq_total)) * 20.0), 1)
+    moderate_marks_val = round(min(30.0, mod_score_sum), 1)
+    hard_marks_val = round(min(50.0, hard_score_sum), 1)
 
-    if mod_total == 3:
-        moderate_marks_val = round(mod_score_sum, 1)
-    elif mod_total > 0:
-        moderate_marks_val = round((mod_score_sum / (mod_total * 10.0)) * 30.0, 1)
-    else:
-        moderate_marks_val = 0.0
-
-    if hard_total == 2:
-        hard_marks_val = round(hard_score_sum, 1)
-    elif hard_total > 0:
-        hard_marks_val = round((hard_score_sum / (hard_total * 25.0)) * 50.0, 1)
-    else:
-        hard_marks_val = 0.0
-
-    coding_total = mod_total + hard_total
     coding_passed = mod_passed + hard_passed
-
-    if coding_total > 0:
-        score_val = round(min(100.0, max(0.0, mcq_marks_val + moderate_marks_val + hard_marks_val)), 1)
-        mcq_score_val = round((mcq_correct / mcq_total) * 100.0, 1) if mcq_total > 0 else 0.0
-        coding_score_val = round(((moderate_marks_val + hard_marks_val) / 80.0) * 100.0, 1)
-        total_questions_out = len(session_questions) or len(eval_key) or len(submission.answers)
-        correct_answers_out = mcq_correct + coding_passed
-    else:
-        mcq_score_val = round((mcq_correct / mcq_total) * 100.0, 1) if mcq_total > 0 else 0.0
-        score_val = mcq_score_val
-        coding_score_val = 0.0
-        total_questions_out = len(session_questions) or len(eval_key) or len(submission.answers)
-        correct_answers_out = mcq_correct
+    score_val = round(min(100.0, max(0.0, mcq_marks_val + moderate_marks_val + hard_marks_val)), 1)
+    mcq_score_val = round((mcq_correct / float(expected_mcq_total)) * 100.0, 1)
+    coding_score_val = round(((moderate_marks_val + hard_marks_val) / 80.0) * 100.0, 1)
+    total_questions_out = max(25, len(session_questions) or len(eval_key) or len(submission.answers))
+    correct_answers_out = mcq_correct + coding_passed
 
     # Calculate letter grade
     if score_val >= 90.0:
@@ -1048,6 +1079,7 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
 
     # 4. Save the submission document
     submission_doc = submission.model_dump()
+    submission_doc["user_id"] = uid
     submission_doc["status"] = status
     submission_doc["is_expired"] = is_expired
     submission_doc["submitted_at"] = now_iso
@@ -1069,7 +1101,7 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
     submission_doc["graded_answers"] = graded_answers
 
     if is_mock_session:
-        _mock_submitted_sessions.add((clean_session_id, submission.user_id))
+        _mock_submitted_sessions.add((clean_session_id, uid))
     else:
         test_submissions_collection.insert_one(submission_doc)
 
@@ -1099,23 +1131,55 @@ async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth))
     }
 
 
+def _resolve_canonical_question(question_id: str, allow_mock_benchmarks: bool = False) -> tuple[dict, dict]:
+    """Load canonical question and reference solution from MongoDB (or canonical mock benchmarks)."""
+    if allow_mock_benchmarks and question_id:
+        qid = str(question_id).strip()
+        idx = None
+        if qid.startswith("demo_code_"):
+            try:
+                idx = int(qid.split("_")[-1])
+            except ValueError:
+                idx = None
+        elif qid.startswith("demo_mod_"):
+            try:
+                idx = 19 + int(qid.split("_")[-1])
+            except ValueError:
+                idx = None
+        elif qid.startswith("demo_hard_"):
+            try:
+                idx = 22 + int(qid.split("_")[-1])
+            except ValueError:
+                idx = None
+        if idx in CANONICAL_CODING_BENCHMARKS:
+            b = CANONICAL_CODING_BENCHMARKS[idx]
+            return (
+                {"title": b.get("title", ""), "description": b.get("description", "")},
+                {"reference_solution": b.get("reference_solution", ""), "explanation": b.get("explanation", "")},
+            )
+    try:
+        q_doc, sol_doc = get_question_and_solution(db, question_id)
+        if q_doc:
+            return q_doc, sol_doc
+    except Exception:
+        if not allow_mock_benchmarks:
+            raise
+    return {}, {}
+
+
 @app.post("/api/evaluate", response_model=EvaluateResponse)
 async def evaluate_submission(request: EvaluateRequest, _auth=Depends(require_auth)):
     """
-    Evaluates candidate's Python code against problem description and reference solution
-    using Groq LLM-as-a-Judge, saves submission to MongoDB, and returns the grade.
+    Evaluates candidate's Python code against canonical problem description and reference solution
+    loaded server-side, saves submission to MongoDB, and returns the grade.
     """
+    uid = _resolve_auth_user_id(_auth, request.user_id)
     try:
-        problem_desc = request.problem_description
-        ref_sol = request.reference_solution
-
-        # Resolve from database if problem description or reference solution not supplied (skip DB in mock mode for sub-50ms response)
-        if not request.mock and (not problem_desc or not ref_sol):
-            q_doc, sol_doc = get_question_and_solution(db, request.question_id)
-            if not q_doc and not problem_desc:
-                raise HTTPException(status_code=404, detail="Question not found")
-            problem_desc = problem_desc or q_doc.get("description", "")
-            ref_sol = ref_sol or sol_doc.get("reference_solution", "")
+        q_doc, sol_doc = _resolve_canonical_question(request.question_id, allow_mock_benchmarks=bool(request.mock))
+        if not q_doc:
+            raise HTTPException(status_code=404, detail="Question not found")
+        problem_desc = q_doc.get("description", "") or q_doc.get("title", "")
+        ref_sol = sol_doc.get("reference_solution", "")
 
         # Execute evaluation (falls back to mock if requested, offline, or key missing)
         eval_result = evaluate_code(
@@ -1131,7 +1195,7 @@ async def evaluate_submission(request: EvaluateRequest, _auth=Depends(require_au
         else:
             submission_id = save_submission(
                 db=db,
-                user_id=request.user_id,
+                user_id=uid,
                 question_id=request.question_id,
                 submitted_code=request.code,
                 evaluation_result=eval_result,
@@ -1156,11 +1220,12 @@ async def predict_domain_endpoint(request: PredictDomainRequest, _auth=Depends(r
     Evaluates candidate resume skills and test performance to predict their primary job domain,
     class probabilities, and actionable career switch recommendations with skill gap analysis.
     """
+    uid = _resolve_auth_user_id(_auth, request.user_id)
     try:
-        # Case A: user_id provided without direct skills -> resolve from MongoDB
-        if request.user_id and not request.skills and request.mcq_score is None and request.coding_score is None:
-            res = predict_for_user(db, request.user_id)
-            res["user_id"] = request.user_id
+        # Case A: authenticated user without direct skills/scores -> resolve from MongoDB
+        if not request.skills and request.mcq_score is None and request.coding_score is None:
+            res = predict_for_user(db, uid)
+            res["user_id"] = uid
             return PredictDomainResponse(**res)
 
         # Case B: Direct skills / test scores passed in payload (or hybrid)
@@ -1170,7 +1235,7 @@ async def predict_domain_endpoint(request: PredictDomainRequest, _auth=Depends(r
             mcq_score=request.mcq_score,
             coding_score=request.coding_score,
         )
-        res["user_id"] = request.user_id
+        res["user_id"] = uid
         return PredictDomainResponse(**res)
 
     except ValueError as ve:
@@ -1185,12 +1250,13 @@ async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(r
     Evaluates candidate resume skills and assessment performance to predict compensation
     (ranging from 3.0 LPA to 30.0 LPA, or Unemployed) with college tier detection and factors.
     """
+    uid = _resolve_auth_user_id(_auth, request.user_id)
     try:
         resume_text = request.resume_text
         target_skills = list(request.skills) if request.skills else []
 
-        # If user_id provided and resume_text / skills are missing, resolve from MongoDB
-        if request.user_id and db is not None:
+        # If authenticated user has resume in DB, enrich resume_text / target_skills
+        if db is not None:
             has_case_b_inputs = bool(
                 target_skills
                 or request.mcq_score is not None
@@ -1199,7 +1265,7 @@ async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(r
             )
             user_doc = None
             try:
-                user_doc = db.resumes.find_one({"_id": request.user_id})
+                user_doc = db.resumes.find_one({"_id": uid})
             except Exception:
                 if not has_case_b_inputs:
                     raise
@@ -1215,10 +1281,10 @@ async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(r
                     med_skills = skills_obj.get("medium", [])
                     target_skills = list(dict.fromkeys(high_skills + med_skills))
 
-        # Case A: user_id provided without direct skills or scores -> resolve from MongoDB
-        if request.user_id and not target_skills and request.mcq_score is None and request.coding_score is None and request.overall_score is None:
-            res = predict_salary_for_user(db, request.user_id)
-            res["user_id"] = request.user_id
+        # Case A: authenticated user without direct skills or scores -> resolve from MongoDB
+        if not target_skills and request.mcq_score is None and request.coding_score is None and request.overall_score is None:
+            res = predict_salary_for_user(db, uid)
+            res["user_id"] = uid
             return PredictSalaryResponse(**res)
 
         # Case B: Direct skills / test scores passed in payload (with DB resume enrichment)
@@ -1231,7 +1297,7 @@ async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(r
             resume_text=resume_text,
             experience_tier=request.experience_tier or "fresher",
         )
-        res["user_id"] = request.user_id
+        res["user_id"] = uid
         return PredictSalaryResponse(**res)
 
     except ValueError as ve:

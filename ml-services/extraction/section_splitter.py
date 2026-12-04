@@ -82,7 +82,7 @@ def splitter(text):
             summary_text = re.sub(r'\b' + label + r'\b', '', summary_text, flags=re.IGNORECASE)
 
         # 5. Remove leftover visual separators: pipes (|), bullets (•), em-dashes (—/–), and empty lines
-        summary_text = re.sub(r'[•|\\-–—]', '', summary_text)
+        summary_text = re.sub(r'[•|\\–—-]', '', summary_text)
         summary_text = re.sub(r'\n\s*\n', '\n', summary_text)
         
         # 6. Remove garbage summary (OCR artifacts) if it lacks enough real words (e.g. less than 4 alphabetic words)

@@ -431,7 +431,10 @@ const api = {
    let data = null;
    try { data = txt ? JSON.parse(txt) : null; } catch (_) { data = { detail: txt }; }
    if (res.status === 401 && !path.startsWith('/api/auth/')) {
-    S.authUser = null;
+    stopTimer();
+    resetSessionState();
+    patchHeader();
+    renderStepper();
     renderStage();
    }
    if (!res.ok) throw new ApiHttpError(res.status, data?.detail || data?.message || `HTTP ${res.status}`);
@@ -451,11 +454,11 @@ const api = {
  startTest(uid, sk, mode = 'live') {
   return this.post('/api/start-test', { user_id: uid, selected_skills: sk?.length ? sk : null, mode }, 60000);
  },
- async evaluateCode(uid, qid, code, desc, mock = false) {
+ async evaluateCode(uid, qid, code, _desc, mock = false) {
   try {
    return await this.post('/api/evaluate', {
-    user_id: uid || 'user_123', question_id: String(qid || 'demo_mod_1'), code,
-    problem_description: desc || undefined, mock: Boolean(mock)
+    user_id: uid || S.authUser?.user_id || '', question_id: String(qid || 'demo_mod_1'), code,
+    mock: Boolean(mock)
    }, 30000);
   } catch (e) {
    if (e instanceof ApiHttpError) throw e;
@@ -464,9 +467,9 @@ const api = {
   }
  },
  submitTest(p) {
-  const { session_id: sid = '', user_id: uid = 'user_123', answers = [] } = p || {};
+  const { session_id: sid = '', user_id: uid = '', answers = [], auto_submitted = false } = p || {};
   const ans = Array.isArray(answers) ? answers : [];
-  return this.post('/api/submit-test', { session_id: sid, user_id: uid, answers: ans }, 20000);
+  return this.post('/api/submit-test', { session_id: sid, user_id: uid, answers: ans, auto_submitted: Boolean(auto_submitted) }, 20000);
  },
  async predictDomain(p) {
   try { return await this.post('/api/predict-domain', p, 10000); }
@@ -557,13 +560,25 @@ const applySaved = (p, qLen = 0) => {
 };
 const restoreActiveSession = () => {
  try {
+  const authedUid = S.authUser?.user_id;
+  if (!authedUid) return false;
   const sid = localStorage.getItem(ACTIVE_SID_KEY), p = sid && loadSaved(sid);
   if (!p || !p.session?.questions?.length || (p.savedAt && Date.now() - p.savedAt > 86400000)) return false;
-  S.userId = p.userId || S.userId; S.assessmentMode = p.assessmentMode || S.assessmentMode;
+  if (p.userId !== authedUid) return false;
+  const expMs = p.session?.expires_at ? new Date(p.session.expires_at).getTime() : 0;
+  if (expMs && Date.now() >= expMs) { purgeAssessment(sid); return false; }
+  S.userId = authedUid; S.assessmentMode = p.assessmentMode || S.assessmentMode;
   S.session = p.session; S.questions = p.session.questions;
   applySaved(p, S.questions.length); S.currentStep = 3;
   return true;
  } catch (_) { return false; }
+};
+const resetSessionState = () => {
+ stopTimer();
+ clearTimeout(saveTimer); saveTimer = null;
+ clearTimeout(fallbackTimer); fallbackTimer = null;
+ Object.assign(S, initState({ isDemoMode: S.isDemoMode, demoReason: S.demoReason }));
+ S.authUser = null; S.authMode = 'signin'; S.otpStep = 1; S.suStep = 1;
 };
 const purgeAssessment = (sid) => {
  try {
@@ -608,7 +623,7 @@ const patchHeader = () => {
  const u = S.authUser;
  html('app-header', d('wrap nav-in', bTag('brand', 'data-action="r" aria-label="ResuListic home"',
   `${I.logo}<span>Resu<span class="acc">Listic</span></span> ${tag('HW-01')}`)
-  + d('row', `${tag(u ? esc(u.email_masked) : `ID:<span id="hdr-user-id">${esc(S.userId)}</span>`)}<span id="health-led" class="tag" role="status">
+  + d('row', `${tag(u ? esc(u.email_masked) : 'AUTH // REQUIRED')}<span id="health-led" class="tag" role="status">
 <span class="led ${S.isDemoMode ? 'led-demo' : 'led-on'}" aria-hidden="true"></span>
 ${S.isDemoMode ? 'DEMO // OFFLINE' : 'ONLINE // FASTAPI'}</span>${u ? `${bSec('lo', 'Logout')}${bSec('da', 'Delete Account')}` : ''}${bSec('r', 'Start Over')}`)));
  html('demo-banner-slot', (S.isDemoMode && !S.demoDismissed)
@@ -665,8 +680,6 @@ const renderStage1 = () => {
  sm(d('w74', pnl(
   stageHdr('Stage 01 // Ingestion', 'Resume Intake &amp; Parsing', I.file(20), tag('PDF / DOCX / IMG &le; 10MB', 't-acc'))
   + `<p class="mu">Upload resume to extract skills.</p>`
-  + wll(`<label for="user-id-input" class="lbl">Candidate User ID</label>`
-   + d('row nw', `<input id="user-id-input" type="text" class="inp m" value="${esc(S.userId)}" placeholder="user_123" />${bSec('uid', 'New ID')}`))
   + `<div id="dropzone" class="drop" role="button" tabindex="0" aria-label="Upload resume"><input id="resume-file-input" type="file"
 accept=".pdf,.docx,.png,.jpg,.jpeg" class="hidden" /><div id="dropzone-body"></div></div>
 <div id="upload-progress-slot"></div><div id="upload-error-slot"></div>`
@@ -695,7 +708,7 @@ const handleUploadSubmit = async () => {
   patchStage1();
   return;
  }
- S.userId = (S.userId || '').trim() || 'user_123';
+ S.userId = S.authUser?.user_id || S.userId;
  patchHeader();
  S.isUploading = true;
  S.uploadError = '';
@@ -749,7 +762,7 @@ const renderStage2 = async () => {
    + d('stk', `${lbl('Assessment Mode')}<div class="mode-grp" role="radiogroup" aria-label="Assessment mode">
 ${mb('live', 'LIVE // AI + DB', 'Dynamic')}${mb('mock', 'MOCK // BENCHMARK', '25Q Suite')}</div>`))
   + '<div id="skill-lists-container" class="wll stk h-scroll"></div>'
-  + d('row nw', `<input id="custom-skill" type="text" class="inp" placeholder="Add skill..." />${btn('b-sec', 'as', 'Add', 'id="btn-add-skill"')}`)
+  + d('row nw', `<input id="custom-skill" type="text" class="inp" aria-label="Custom skill name" placeholder="Add skill..." />${btn('b-sec', 'as', 'Add', 'id="btn-add-skill"')}`)
   + d('bet bt', `<span class="m"><strong id="skill-selected-count">${S.selectedSkills.size}</strong> selected</span>`
    + btn('b-pri', 'go', `Proceed to 120m Assessment (25 Questions) ${I.IconChevronRight(14)}`,
     `id="btn-proceed-test" ${S.selectedSkills.size === 0 ? 'disabled' : ''}`)))));
@@ -893,8 +906,8 @@ const patchQPane = () => {
   }).join('')}</div>`;
  } else if (coding) {
   body = d('stk', bet(`<strong class="m row">${subj ? I.file(15) : I.code(15)}${subj ? 'Written Response' : 'Python Console'}</strong>`, lbl(subj ? 'Text' : 'Python 3'))
-   + d('ed-wrap dark', `<div class="ed-bar"><strong>${subj ? 'response.md' : 'solution.py'}</strong><span>Tab = 4sp</span></div>`
-    + `<textarea id="code-editor" class="code-ed" rows="8" placeholder="${subj ? 'Response...' : '# Code...'}">`
+   + d('ed-wrap dark', `<div class="ed-bar"><strong>${subj ? 'response.md' : 'solution.py'}</strong><span>Tab = 4sp &middot; Esc = exit</span></div>`
+    + `<textarea id="code-editor" class="code-ed" rows="8" aria-label="${subj ? 'Written response editor' : 'Code editor'}" placeholder="${subj ? 'Response...' : '# Code...'}">`
     + `${esc(S.codeAnswers[i] ?? '')}</textarea>`)
    + d('row', btn('b-drk', 'rj', `${I.bolt(14)}${S.evaluating ? 'Evaluating...' : 'Run & AI Judge'}`,
     `id="btn-run-judge" ${S.evaluating ? 'disabled' : ''}`) + lbl('AST check'))
@@ -939,12 +952,18 @@ const handleSubmitQuiz = async (isAuto = false) => {
  S.isSubmitting = true; stopTimer();
  const sid = S.session?.session_id, ans = collectAnswers();
  let msg = 'Assessment completed!', kind = 'success';
- purgeAssessment(sid);
- try { S.quizResults = await api.submitTest({ session_id: sid || '', user_id: S.userId || 'user_123', answers: ans, auto_submitted: isAuto }); }
- catch (err) {
-  if (err instanceof ApiHttpError && err.status === 409) { msg = 'Already submitted.'; kind = 'warning'; }
-  else if (err.status === 401) { patchHeader(); renderStage(); showToast('Session expired.', 'warning'); return; }
-  else { showErrorPage(err, 'Submission Failed', 'Submission failed.'); return; }
+ try {
+  S.quizResults = await api.submitTest({ session_id: sid || '', user_id: S.authUser?.user_id || S.userId || '', answers: ans, auto_submitted: Boolean(isAuto) });
+  purgeAssessment(sid);
+ } catch (err) {
+  if (err instanceof ApiHttpError && err.status === 409) {
+   purgeAssessment(sid);
+   msg = 'Already submitted.'; kind = 'warning';
+  } else if (err.status === 401) {
+   stopTimer(); resetSessionState(); patchHeader(); renderStepper(); renderStage(); showToast('Session expired.', 'warning'); return;
+  } else {
+   showErrorPage(err, 'Submission Failed', 'Submission failed.'); return;
+  }
  } finally { S.isSubmitting = false; }
  clearSess();
  showToast(msg, kind); goToStep(4);
@@ -1142,12 +1161,6 @@ const ACTIONS = {
  r: handleReset,
  dd: () => { S.demoDismissed = true; patchHeader(); },
  ct: () => { S.toast = null; renderToast(); },
- uid: () => {
-  S.userId = mkUid();
-  const i = $('user-id-input');
-  if (i) i.value = S.userId;
-  patchHeader();
- },
  up: handleUploadSubmit, s2: () => goToStep(2),
  sa: () => { S.selectedSkills = new Set([...S.highSkills, ...S.mediumSkills]); patchSkillLists(); },
  sc: () => { S.selectedSkills = new Set(); patchSkillLists(); },
@@ -1203,11 +1216,7 @@ const bindEvents = () => {
  });
  on('input', (e) => {
   const { id, value: v } = e.target;
-  if (id === 'user-id-input') {
-   S.userId = v;
-   const h = $('hdr-user-id');
-   if (h) h.textContent = v || 'user_123';
-  } else if (id === 'skill-search') { S.skillSearch = v; patchSkillLists(); }
+  if (id === 'skill-search') { S.skillSearch = v; patchSkillLists(); }
   else if (id === 'code-editor') saveCode(v);
  });
  on('change', async (e) => {
@@ -1226,6 +1235,12 @@ const bindEvents = () => {
    e.preventDefault();
    t.setRangeText('    ', t.selectionStart, t.selectionEnd, 'end');
    saveCode(t.value);
+   return;
+  }
+  if (t.id === 'code-editor' && k === 'Escape') {
+   e.preventDefault();
+   const next = $('btn-run-judge') || document.querySelector('[data-action="nq"],[data-action="sq"],[data-action="pq"]');
+   if (next) next.focus(); else t.blur();
    return;
   }
   const clickIf = (c, id) => c && (e.preventDefault(), $(id)?.click(), true);
@@ -1262,8 +1277,8 @@ const bindEvents = () => {
 };
 const boot = async () => {
  window.ResuAuth?.attachApi(api);
- window.ResuAuth?.bindActions(ACTIONS, { $, S, api, renderLoginGateway, patchHeader, renderStepper, renderStage, showToast });
- restoreActiveSession();
+ window.ResuAuth?.bindActions(ACTIONS, { $, S, api, renderLoginGateway, patchHeader, renderStepper, renderStage, showToast, stopTimer, resetSessionState });
+ window.addEventListener('pagehide', () => { if (S.session?.session_id) saveAssessment(); });
  bindEvents();
  try {
   const h = await api.checkHealth();
@@ -1272,7 +1287,10 @@ const boot = async () => {
  } catch (err) { renderShell(); showErrorPage(err, 'Backend Unreachable', 'FastAPI server is offline or unreachable.'); return; }
  try {
   const me = await api.authMe();
-  if (me?.user) { S.authUser = me.user; S.userId = me.user.user_id; }
+  if (me?.user) {
+   S.authUser = me.user; S.userId = me.user.user_id;
+   restoreActiveSession();
+  }
  } catch (_) { S.authUser = null; }
  renderShell();
 };

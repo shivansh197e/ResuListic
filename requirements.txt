@@ -40,4 +40,6 @@ pymongo[srv]>=4.6.0         # MongoDB Atlas driver (includes dnspython for +srv 
 certifi>=2024.2.2           # Root CA certificates for secure TLS handshake
 pydantic>=2.7.0             # Data validation & schema models
 email-validator>=2.1.0      # OWASP email syntax & IDN validation
+argon2-cffi>=23.1.0         # OWASP Argon2id password hashing
+idna>=3.7                   # OWASP IDN Punycode email normalization
 

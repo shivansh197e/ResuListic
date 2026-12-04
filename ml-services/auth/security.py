@@ -23,7 +23,8 @@ _BREACHED_PASSWORDS = {
 }
 _DUMMY_ARGON2_HASH = _ARGON2.hash("ResuListic-Dummy-Timing-Equalizer-2026")
 
-AUTH_SECRET = os.getenv("AUTH_SECRET") or os.getenv("JWT_SECRET") or "resulistic-dev-auth-pepper-change-in-prod"
+DEFAULT_AUTH_SECRET = "resulistic-dev-auth-pepper-change-in-prod"
+AUTH_SECRET = os.getenv("AUTH_SECRET") or os.getenv("JWT_SECRET") or DEFAULT_AUTH_SECRET
 CONSENT_VERSION = "2026-11-v1"
 
 auth_logger = logging.getLogger("resulistic.auth")
