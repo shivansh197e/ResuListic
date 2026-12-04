@@ -185,40 +185,46 @@ class AuthService:
             raise HTTPException(status_code=429, detail="Too many signup requests. Please try again later.")
 
         now = _utcnow()
-        existing_tok = self.store.latest_active_token(email_canonical, "signup_otp")
-        cooldown_hit = False
-        if existing_tok:
-            created = _as_aware(existing_tok.get("created_at"))
-            if created and (now - created).total_seconds() < RESEND_COOLDOWN_SECONDS:
-                cooldown_hit = True
-
-        if not cooldown_hit:
-            otp = generate_otp()
-            tok_doc = {
-                "_id": f"tok_{uuid.uuid4().hex[:16]}",
-                "kind": "signup_otp",
-                "email_canonical": email_canonical,
-                "token_hash": hash_secret(f"{email_canonical}:{otp}"),
-                "pending_signup": {
-                    "full_name": full_name.strip(),
-                    "email_raw": email_raw,
-                    "phone_e164": phone_e164,
-                    "password_hash": pw_hash,
-                    "consent_version": CONSENT_VERSION,
-                    "marketing_opt_in": bool(marketing_opt_in),
-                },
-                "attempts": 0,
-                "max_attempts": 5,
-                "created_at": now,
-                "expires_at": now + timedelta(minutes=OTP_TTL_MINUTES),
-                "used_at": None,
-            }
-            self.store.create_auth_token(tok_doc)
-            self.mailer.send_otp(email_raw, otp, ttl_minutes=OTP_TTL_MINUTES)
-            log_auth_event("signup_otp_sent", email=email_canonical, ip=ip)
-        else:
+        existing_user = self.store.get_user_by_email(email_canonical)
+        if existing_user and existing_user.get("deleted_at") is None:
+            # Anti-enumeration: identical response & work floor without creating OTP or overwriting credentials
             _ = hash_secret(f"{email_canonical}:{generate_otp()}")
-            log_auth_event("signup_otp_cooldown", email=email_canonical, ip=ip)
+            log_auth_event("signup_blocked_existing_account", email=email_canonical, ip=ip)
+        else:
+            existing_tok = self.store.latest_active_token(email_canonical, "signup_otp")
+            cooldown_hit = False
+            if existing_tok:
+                created = _as_aware(existing_tok.get("created_at"))
+                if created and (now - created).total_seconds() < RESEND_COOLDOWN_SECONDS:
+                    cooldown_hit = True
+
+            if not cooldown_hit:
+                otp = generate_otp()
+                tok_doc = {
+                    "_id": f"tok_{uuid.uuid4().hex[:16]}",
+                    "kind": "signup_otp",
+                    "email_canonical": email_canonical,
+                    "token_hash": hash_secret(f"{email_canonical}:{otp}"),
+                    "pending_signup": {
+                        "full_name": full_name.strip(),
+                        "email_raw": email_raw,
+                        "phone_e164": phone_e164,
+                        "password_hash": pw_hash,
+                        "consent_version": CONSENT_VERSION,
+                        "marketing_opt_in": bool(marketing_opt_in),
+                    },
+                    "attempts": 0,
+                    "max_attempts": 5,
+                    "created_at": now,
+                    "expires_at": now + timedelta(minutes=OTP_TTL_MINUTES),
+                    "used_at": None,
+                }
+                self.store.create_auth_token(tok_doc)
+                self.mailer.send_otp(email_raw, otp, ttl_minutes=OTP_TTL_MINUTES)
+                log_auth_event("signup_otp_sent", email=email_canonical, ip=ip)
+            else:
+                _ = hash_secret(f"{email_canonical}:{generate_otp()}")
+                log_auth_event("signup_otp_cooldown", email=email_canonical, ip=ip)
 
         elapsed = time.monotonic() - started
         if elapsed < 0.08:
@@ -242,6 +248,10 @@ class AuthService:
             raise HTTPException(status_code=429, detail="Too many verification attempts. Please try again later.")
         if not self.store.check_and_increment_rate_limit(f"signup_ver:email:{email_canonical}", limit=10, window_seconds=600):
             raise HTTPException(status_code=429, detail="Too many verification attempts. Please request a new code.")
+
+        existing_user = self.store.get_user_by_email(email_canonical)
+        if existing_user and existing_user.get("deleted_at") is None:
+            raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in.")
 
         token_hash = hash_secret(f"{email_canonical}:{otp}")
         redeemed = self.store.redeem_token_atomic(email_canonical, "signup_otp", token_hash)

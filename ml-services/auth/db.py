@@ -14,6 +14,12 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _as_aware(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None or not isinstance(dt, datetime):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def ensure_auth_indexes(db) -> bool:
     """Create unique, lookup, and TTL indexes on users, sessions, auth_tokens, rate_limits."""
     try:
@@ -72,23 +78,32 @@ class AuthStore:
         expires_at = now + timedelta(seconds=window_seconds)
         try:
             self._ensure_indexes()
+            # Atomically increment if an active window exists below the limit
+            inc_doc = self.db.rate_limits.find_one_and_update(
+                {"key": key, "expires_at": {"$gt": now}, "count": {"$lt": limit}},
+                {"$inc": {"count": 1}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if inc_doc is not None:
+                return True
+
             doc = self.db.rate_limits.find_one({"key": key})
-            if not doc or doc.get("expires_at", now) <= now:
-                self.db.rate_limits.update_one(
+            exp = _as_aware(doc.get("expires_at")) if doc else None
+            if not doc or not exp or exp <= now:
+                self.db.rate_limits.find_one_and_update(
                     {"key": key},
                     {"$set": {"key": key, "count": 1, "window_start": now, "expires_at": expires_at}},
                     upsert=True,
+                    return_document=ReturnDocument.AFTER,
                 )
                 return True
-            if int(doc.get("count", 0)) >= limit:
-                return False
-            self.db.rate_limits.update_one({"key": key}, {"$inc": {"count": 1}})
-            return True
+            return False
         except PyMongoError:
             self._trip_db()
             with self._lock:
                 doc = self._mem_limits.get(key)
-                if not doc or doc["expires_at"] <= now:
+                exp = _as_aware(doc.get("expires_at")) if doc else None
+                if not doc or not exp or exp <= now:
                     self._mem_limits[key] = {"key": key, "count": 1, "window_start": now, "expires_at": expires_at}
                     return True
                 if doc["count"] >= limit:
@@ -257,22 +272,25 @@ class AuthStore:
             self._ensure_indexes()
             existing = self.db.users.find_one({"email_canonical": email_canonical})
             if existing:
+                is_active = existing.get("deleted_at") is None
                 updates = {
                     "email_raw": email_raw,
                     "email_verified_at": existing.get("email_verified_at") or now,
                     "updated_at": now,
                     "deleted_at": None,
                 }
-                if full_name:
-                    updates["full_name"] = full_name
-                if phone_e164:
-                    updates["phone_e164"] = phone_e164
-                if password_hash:
-                    updates["password_hash"] = password_hash
-                if full_name or phone_e164:
-                    updates["consent_version"] = consent_version
-                    updates["consented_at"] = now
-                    updates["marketing_opt_in"] = bool(marketing_opt_in)
+                # Never overwrite an active account's credentials or profile fields
+                if not is_active:
+                    if full_name:
+                        updates["full_name"] = full_name
+                    if phone_e164:
+                        updates["phone_e164"] = phone_e164
+                    if password_hash:
+                        updates["password_hash"] = password_hash
+                    if full_name or phone_e164:
+                        updates["consent_version"] = consent_version
+                        updates["consented_at"] = now
+                        updates["marketing_opt_in"] = bool(marketing_opt_in)
                 self.db.users.update_one({"_id": existing["_id"]}, {"$set": updates})
                 return self.db.users.find_one({"_id": existing["_id"]})
             doc = {
@@ -301,20 +319,23 @@ class AuthStore:
             with self._lock:
                 existing = self._mem_users.get(email_canonical)
                 if existing:
+                    is_active = existing.get("deleted_at") is None
                     existing["email_raw"] = email_raw
                     existing["email_verified_at"] = existing.get("email_verified_at") or now
                     existing["updated_at"] = now
                     existing["deleted_at"] = None
-                    if full_name:
-                        existing["full_name"] = full_name
-                    if phone_e164:
-                        existing["phone_e164"] = phone_e164
-                    if password_hash:
-                        existing["password_hash"] = password_hash
-                    if full_name or phone_e164:
-                        existing["consent_version"] = consent_version
-                        existing["consented_at"] = now
-                        existing["marketing_opt_in"] = bool(marketing_opt_in)
+                    # Never overwrite an active account's credentials or profile fields
+                    if not is_active:
+                        if full_name:
+                            existing["full_name"] = full_name
+                        if phone_e164:
+                            existing["phone_e164"] = phone_e164
+                        if password_hash:
+                            existing["password_hash"] = password_hash
+                        if full_name or phone_e164:
+                            existing["consent_version"] = consent_version
+                            existing["consented_at"] = now
+                            existing["marketing_opt_in"] = bool(marketing_opt_in)
                     return dict(existing)
                 doc = {
                     "_id": new_id,

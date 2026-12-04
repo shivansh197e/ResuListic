@@ -205,7 +205,7 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
     },
 
     bindActions(ACTIONS, ctx) {
-      const { $, S, api, renderLoginGateway, patchHeader, renderStepper, renderStage, showToast } = ctx;
+      const { $, S, api, renderLoginGateway, patchHeader, renderStepper, renderStage, showToast, stopTimer, resetSessionState } = ctx;
       const root = $('root');
 
       const startOtpTimers = (expSec, cdSec) => {
@@ -390,6 +390,7 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
           const m = msg.match(/(\d+)\s+attempts remaining/);
           if (m) S.suRemAttempts = Number(m[1]);
           S.authErr = msg;
+          S.authBusy = false;
           renderLoginGateway();
         } finally { S.authBusy = false; }
       };
@@ -428,20 +429,29 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
           S.authUser = r.user; S.userId = r.user.user_id; S.otpStep = 1; S.authOtp = ''; S.authNotice = '';
           patchHeader(); renderStepper(); renderStage();
           showToast('Signed in via Email OTP', 'success');
-        } catch (e) { S.authErr = e.detail || e.message || 'Invalid OTP.'; renderLoginGateway(); }
+        } catch (e) { S.authErr = e.detail || e.message || 'Invalid OTP.'; S.authBusy = false; renderLoginGateway(); }
         finally { S.authBusy = false; }
       };
       ACTIONS.ce = () => { S.otpStep = 1; S.authOtp = ''; S.authErr = ''; S.authNotice = ''; renderLoginGateway(); };
       ACTIONS.lo = async () => {
         stopAuthTimers();
+        stopTimer?.();
         try { await api.logout(); } catch (_) {}
-        S.authUser = null; S.authMode = 'signin'; S.otpStep = 1; S.suStep = 1; patchHeader(); renderStage(); showToast('Logged out', 'info');
+        resetSessionState?.();
+        patchHeader(); renderStepper(); renderStage(); showToast('Logged out', 'info');
       };
       ACTIONS.da = async () => {
         if (!confirm('Delete your account and revoke all active sessions?')) return;
+        try {
+          await api.deleteAccount();
+        } catch (e) {
+          showToast(e?.detail || e?.message || 'Could not delete account.', 'error');
+          return;
+        }
         stopAuthTimers();
-        try { await api.deleteAccount(); } catch (_) {}
-        S.authUser = null; S.authMode = 'signin'; S.otpStep = 1; S.suStep = 1; patchHeader(); renderStage(); showToast('Account deleted', 'info');
+        stopTimer?.();
+        resetSessionState?.();
+        patchHeader(); renderStepper(); renderStage(); showToast('Account deleted', 'info');
       };
     }
   };

@@ -271,6 +271,7 @@ $RECYCLE.BIN/
 .agents/
 .gemini/
 .claude/
+.gravitas/
 
 # Temporary uploads and ephemeral runtime files
 temp_uploads/*

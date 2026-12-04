@@ -5,8 +5,18 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
+      - key: APP_ENV
+        value: production
       - key: MONGODB_URI
         sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AUTH_EMAIL_PROVIDER
+        sync: false
+      - key: ALLOW_DEV_OTP_PREVIEW
+        value: "0"
+      - key: DISABLE_AUTH_FOR_TESTS
+        value: "0"
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY

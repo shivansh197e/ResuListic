@@ -49,7 +49,7 @@ class TestSessionOut(BaseModel):
 class StartTestRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(validation_alias=AliasChoices("user_id", "userId"))
+    user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     selected_skills: Optional[list[str]] = Field(default=None, max_length=100, validation_alias=AliasChoices("selected_skills", "selectedSkills"))  # None = auto-pick top 5
     mode: str = Field(default="live", pattern="^(live|mock)$")
 
@@ -58,8 +58,9 @@ class AnswerSubmission(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     session_id: str = Field(validation_alias=AliasChoices("session_id", "sessionId"))
-    user_id: str = Field(validation_alias=AliasChoices("user_id", "userId"))
+    user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     answers: list[dict] = Field(max_length=25)  # [{"q_index": 0, "user_answer": "B"}, ...]
+    auto_submitted: Optional[bool] = False
 
 
 TestSubmissionRequest = AnswerSubmission
@@ -79,13 +80,11 @@ class UserTestState(BaseModel):
 # ── Code Evaluator Schemas (Phase 3b) ──────────────────────────────────────
 
 class EvaluateRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    user_id: str = Field(validation_alias=AliasChoices("user_id", "userId"))
+    user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     question_id: str = Field(validation_alias=AliasChoices("question_id", "questionId"))
     code: str = Field(max_length=50000)
-    problem_description: Optional[str] = Field(default=None, max_length=20000, validation_alias=AliasChoices("problem_description", "problemDescription"))
-    reference_solution: Optional[str] = Field(default=None, max_length=50000, validation_alias=AliasChoices("reference_solution", "referenceSolution"))
     mock: Optional[bool] = False
 
 
