@@ -38,4 +38,4 @@
 ### `401 Unauthorized` or `403 CSRF token mismatch` on `/api/*`
 
 - **Cause:** You called a protected endpoint without signing in via `/api/auth/verify-otp` or without sending the `X-CSRF-Token` header matching the `resulistic_csrf` cookie.
-- **Fix:** Sign in through the Login Gateway in the browser, or include cookies and `X-CSRF-Token` in API requests. If you are running legacy non-auth Python test scripts, set `$env:DISABLE_AUTH_FOR_TESTS='1'` first.
+- **Fix:** Sign in through the Login Gateway in the browser, or include the session cookie and `X-CSRF-Token` header obtained via `/api/auth/request-otp` and `/api/auth/verify-otp` (or the `otp_auth_client` fixture in `tests/conftest.py`).

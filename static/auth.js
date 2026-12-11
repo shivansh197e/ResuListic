@@ -66,6 +66,7 @@
       api.signupRequestOtp = (p) => api.post('/api/auth/signup/request-otp', p, 10000);
       api.signupVerifyOtp = (email, otp) => api.post('/api/auth/signup/verify-otp', { email, otp }, 10000);
       api.logout = () => api.post('/api/auth/logout', {}, 6000);
+      api.authPing = () => api.post('/api/auth/ping', {}, 6000);
       api.deleteAccount = () => api.req('/api/auth/account', { method: 'DELETE' }, 8000);
     },
 
@@ -92,9 +93,9 @@ ${!step2 ? `<label for="auth-email-input">${lbl('Email Address')}</label>
 <input id="auth-email-input" class="inp" type="email" inputmode="email" autocomplete="email" aria-describedby="si-email-hint" placeholder="you@domain.com" value="${esc(S.authEmail || '')}">
 <p id="si-email-hint" class="mu">Enter your registered email and password; a 6-digit OTP will be sent next.</p>
 <label for="auth-pass-input">${lbl('Password')}</label>
-<input id="auth-pass-input" class="inp" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Enter your password" value="${esc(S.authPass || '')}">
+<input id="auth-pass-input" class="inp" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="Enter your password">
 <div class="pnl m">${lbl('Privacy Notice (DPDP / GDPR)')}<p class="mu">We collect your email solely for OTP authentication, session security, and assessment delivery. You can withdraw consent and delete your account anytime from the header.</p>
-<label class="row"><input id="auth-mkt-opt" type="checkbox" ${S.mktOpt !== false ? 'checked' : ''}><span>Receive product updates</span></label></div>
+<label class="row"><input id="auth-mkt-opt" type="checkbox" ${Boolean(S.mktOpt) ? 'checked' : ''}><span>Receive product updates</span></label></div>
 <div class="row">${btn('b-pri', 'lp', S.authBusy ? 'Checking...' : 'Verify Password & Send OTP', S.authBusy ? 'disabled' : '')}${bSec('am_up', 'Need an account? Create Account')}</div>`
  : `<p class="mu">Enter the 6-digit code sent to <strong>${esc(S.authEmail || '')}</strong>.</p>
 <label for="auth-otp-input">${lbl('6-Digit Verification Code')}</label>
@@ -113,7 +114,7 @@ ${!step2 ? `<label for="auth-email-input">${lbl('Email Address')}</label>
         ${tag('2. Email OTP', suStep2 ? 't-act' : '')}
       </div>`;
 
-      const policyModal = S.suPolicyModal ? `<div id="su-policy-modal" class="pnl" role="dialog" aria-modal="true" aria-labelledby="pol-title" style="border:2px solid #080E1C;margin-top:12px">
+      const policyModal = S.suPolicyModal ? `<div id="su-policy-modal" class="pnl" role="dialog" aria-modal="true" aria-labelledby="pol-title" style="border:2px solid var(--border-strong);margin-top:12px">
         <div class="bet"><strong id="pol-title">${S.suPolicyModal === 'tos' ? 'Terms of Service' : 'Privacy Policy (DPDP 2025 & GDPR)'}</strong>${bSec('su_pol_close', 'Close')}</div>
         <p class="mu" style="margin-top:8px">${S.suPolicyModal === 'tos'
           ? 'By creating an account, you agree to take assessments honestly, respect platform rate limits, and keep your verified email accurate.'
@@ -135,7 +136,7 @@ ${S.authErr ? `<div class="err-b" role="alert">${esc(S.authErr)}</div>` : ''}
 <p id="su-email-err" class="err-b" role="alert" style="display:${err.email ? 'block' : 'none'}">${esc(err.email || '')}</p>
 
 <label for="su-pass">${lbl('Password *')}</label>
-<input id="su-pass" class="inp" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-required="true" aria-describedby="su-pass-hint su-pass-err" aria-invalid="${Boolean(err.pass)}" placeholder="At least 8 characters" value="${esc(S.suPass || '')}">
+<input id="su-pass" class="inp" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-required="true" aria-describedby="su-pass-hint su-pass-err" aria-invalid="${Boolean(err.pass)}" placeholder="At least 8 characters">
 <p id="su-pass-hint" class="mu">Minimum 8 characters (no arbitrary symbol rules).</p>
 <p id="su-pass-err" class="err-b" role="alert" style="display:${err.pass ? 'block' : 'none'}">${esc(err.pass || '')}</p>
 
@@ -173,6 +174,8 @@ ${policyModal}
   ${btn('b-pri', 'su_send', S.authBusy ? 'Sending Email OTP...' : 'Continue to Email OTP', S.authBusy ? 'disabled' : '')}
   ${bSec('am_in', 'Already have an account? Sign In')}
 </div></section>`));
+        const suPassEl = document.getElementById('su-pass');
+        if (S.suPass && suPassEl) suPassEl.value = S.suPass;
       } else {
         const rem = S.suRemAttempts ?? 5;
         const expTxt = fmtMMSS(S.suExpirySec ?? 600);
@@ -324,8 +327,8 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
         }
       });
 
-      ACTIONS.am_in = () => { stopAuthTimers(); S.authMode = 'signin'; S.authErr = ''; S.authNotice = ''; renderLoginGateway(); };
-      ACTIONS.am_up = () => { stopAuthTimers(); S.authMode = 'signup'; S.authErr = ''; S.authNotice = ''; renderLoginGateway(); };
+      ACTIONS.am_in = () => { stopAuthTimers(); S.authMode = 'signin'; S.authErr = ''; S.authNotice = ''; S.authPass = ''; S.suPass = ''; renderLoginGateway(); };
+      ACTIONS.am_up = () => { stopAuthTimers(); S.authMode = 'signup'; S.authErr = ''; S.authNotice = ''; S.authPass = ''; S.suPass = ''; renderLoginGateway(); };
       ACTIONS.su_tos_view = () => { syncSignupInputs(); S.suPolicyModal = 'tos'; renderLoginGateway(); };
       ACTIONS.su_priv_view = () => { syncSignupInputs(); S.suPolicyModal = 'priv'; renderLoginGateway(); };
       ACTIONS.su_pol_close = () => { S.suPolicyModal = null; renderLoginGateway(); };
@@ -343,12 +346,13 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
           renderLoginGateway();
           return;
         }
+        const pass = S.suPass || '';
         S.authErr = ''; S.authNotice = ''; S.authBusy = true; renderLoginGateway();
         try {
           const r = await api.signupRequestOtp({
             full_name: (S.suName || '').trim(),
             email: (S.suEmail || '').trim(),
-            password: S.suPass || '',
+            password: pass,
             country_code: S.suCc || '+91',
             phone_national: (S.suPhone || '').trim(),
             tos_accepted: Boolean(S.suTos),
@@ -363,15 +367,25 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
         } catch (e) {
           S.authErr = e.detail || e.message || 'Could not send verification code.';
         } finally {
+          S.suPass = '';
           S.authBusy = false; renderLoginGateway();
           if (S.suStep === 2) $('su-otp-0')?.focus();
         }
       };
 
       ACTIONS.su_send = sendSignupOtp;
-      ACTIONS.su_resend = sendSignupOtp;
+      ACTIONS.su_resend = () => {
+        if (!S.suPass) {
+          S.suStep = 1;
+          S.authErr = 'Re-enter your password to resend the verification code.';
+          renderLoginGateway();
+          return;
+        }
+        return sendSignupOtp();
+      };
 
       ACTIONS.su_verify = async () => {
+        S.suPass = ''; S.authPass = '';
         const otp = (S.suOtpDigits || []).join('');
         if (!/^\d{6}$/.test(otp)) {
           S.authErr = 'Enter all 6 digits of your email verification code.';
@@ -398,8 +412,8 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
       ACTIONS.lp = async () => {
         const email = ($('auth-email-input')?.value ?? S.authEmail ?? '').trim();
         const pass = ($('auth-pass-input')?.value ?? S.authPass ?? '');
-        S.authEmail = email; S.authPass = pass;
-        S.mktOpt = $('auth-mkt-opt') ? Boolean($('auth-mkt-opt').checked) : (S.mktOpt !== false);
+        S.authEmail = email; S.authPass = '';
+        S.mktOpt = $('auth-mkt-opt') ? Boolean($('auth-mkt-opt').checked) : Boolean(S.mktOpt);
         S.authErr = ''; S.authNotice = '';
         if (!email || pass.length < 8) { S.authErr = 'Enter your email and password (min 8 characters).'; renderLoginGateway(); return; }
         S.authBusy = true; renderLoginGateway();
@@ -411,7 +425,7 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
       };
       ACTIONS.ao = async () => {
         const email = ($('auth-email-input')?.value ?? S.authEmail ?? '').trim();
-        S.authEmail = email; S.mktOpt = $('auth-mkt-opt') ? Boolean($('auth-mkt-opt').checked) : (S.mktOpt !== false);
+        S.authEmail = email; S.mktOpt = $('auth-mkt-opt') ? Boolean($('auth-mkt-opt').checked) : Boolean(S.mktOpt);
         S.authErr = ''; S.authNotice = '';
         if (!email) { S.authErr = 'Enter a valid email address.'; renderLoginGateway(); return; }
         S.authBusy = true; renderLoginGateway();
@@ -422,20 +436,22 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
         finally { S.authBusy = false; renderLoginGateway(); }
       };
       ACTIONS.vo = async () => {
+        S.authPass = ''; S.suPass = '';
         const otp = ($('auth-otp-input')?.value ?? S.authOtp ?? '').trim();
         S.authOtp = otp; S.authErr = ''; S.authBusy = true; renderLoginGateway();
         try {
-          const r = await api.verifyOtp(S.authEmail, otp, S.mktOpt !== false);
+          const r = await api.verifyOtp(S.authEmail, otp, Boolean(S.mktOpt));
           S.authUser = r.user; S.userId = r.user.user_id; S.otpStep = 1; S.authOtp = ''; S.authNotice = '';
           patchHeader(); renderStepper(); renderStage();
           showToast('Signed in via Email OTP', 'success');
         } catch (e) { S.authErr = e.detail || e.message || 'Invalid OTP.'; S.authBusy = false; renderLoginGateway(); }
         finally { S.authBusy = false; }
       };
-      ACTIONS.ce = () => { S.otpStep = 1; S.authOtp = ''; S.authErr = ''; S.authNotice = ''; renderLoginGateway(); };
+      ACTIONS.ce = () => { S.otpStep = 1; S.authOtp = ''; S.authPass = ''; S.authErr = ''; S.authNotice = ''; renderLoginGateway(); };
       ACTIONS.lo = async () => {
         stopAuthTimers();
         stopTimer?.();
+        S.authPass = ''; S.suPass = '';
         try { await api.logout(); } catch (_) {}
         resetSessionState?.();
         patchHeader(); renderStepper(); renderStage(); showToast('Logged out', 'info');
@@ -450,6 +466,7 @@ ${S.authNotice ? d('pnl m', esc(S.authNotice)) : ''}
         }
         stopAuthTimers();
         stopTimer?.();
+        S.authPass = ''; S.suPass = '';
         resetSessionState?.();
         patchHeader(); renderStepper(); renderStage(); showToast('Account deleted', 'info');
       };

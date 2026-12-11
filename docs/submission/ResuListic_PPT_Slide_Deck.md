@@ -32,7 +32,7 @@
   * Combines **Computer Vision (OCR)** for heterogeneous documents, **NLP** for semantic skill taxonomy normalization, **LLM-as-a-Judge** for automated code evaluation, and **Supervised ML** for data-driven domain and salary prediction.
 
 > **🗣️ Presenter Script (60 Seconds):**  
-> *"Every year, millions of resumes are screened using legacy Applicant Tracking Systems that rely purely on basic keyword matching. This creates two huge problems: qualified candidates get filtered out simply because they didn't use specific buzzwords, while other candidates game the system by stuffing keywords into their resumes. A candidate might claim experience in React and Docker, but when given a simple coding test, they fail. ResuListic replaces this broken, static system with an end-to-end AI pipeline that parses the resume, immediately challenges the candidate with an adaptive 90-minute technical exam, uses an AI Judge to grade their code and Big-O complexity, and then accurately predicts their true career domain and market salary package."*
+> *"Every year, millions of resumes are screened using legacy Applicant Tracking Systems that rely purely on basic keyword matching. This creates two huge problems: qualified candidates get filtered out simply because they didn't use specific buzzwords, while other candidates game the system by stuffing keywords into their resumes. A candidate might claim experience in React and Docker, but when given a simple coding test, they fail. ResuListic replaces this broken, static system with an end-to-end AI pipeline that parses the resume, immediately challenges the candidate with an adaptive 120-minute technical exam, uses an AI Judge to grade their code and Big-O complexity, and then accurately predicts their true career domain and market salary package."*
 
 ---
 
@@ -43,10 +43,10 @@
 * **4. Automated LLM-as-a-Judge Code Evaluation:** Grade candidate Python solutions in real-time for functional correctness, score (0–100), Big-O time complexity, and code quality.
 * **5. Multi-Class Job Domain Classification:** Predict primary career domain across 5 specializations and recommend career transition pathways with missing skill gaps.
 * **6. Continuous Salary Compensation Modeling:** Predict market CTC packages (4.0 to 30.0+ LPA) based on empirical skill equity and test performance.
-* **7. Production-Ready Full-Stack Web App:** Deliver a reactive React 18 single-page application served via FastAPI and containerized using Docker.
+* **7. Production-Ready Full-Stack Web App:** Deliver a zero-build Vanilla JS single-page application served via FastAPI and containerized using Docker.
 
 > **🗣️ Presenter Script (45 Seconds):**  
-> *"Our project had seven core objectives. First, support any resume format—even scanned phone photos—via automated OCR. Second, extract and normalize 170+ skills into high and medium confidence tiers using spaCy. Third, generate an adaptive, 90-minute timed assessment. Fourth, use an LLM-as-a-Judge on Groq to evaluate candidate code and Big-O complexity. Fifth and sixth, train machine learning models to classify their career domain and predict their market salary between 4 and 30 LPA. And finally, deploy everything in a live, containerized web application."*
+> *"Our project had seven core objectives. First, support any resume format—even scanned phone photos—via automated OCR. Second, extract and normalize 170+ skills into high and medium confidence tiers using spaCy. Third, generate an adaptive, 120-minute timed assessment. Fourth, use an LLM-as-a-Judge on Groq to evaluate candidate code and Big-O complexity. Fifth and sixth, train machine learning models to classify their career domain and predict their market salary between 4 and 30 LPA. And finally, deploy everything in a live, containerized web application."*
 
 ---
 
@@ -72,10 +72,10 @@
   * **3. Assessment Engine:** Groq API (20 MCQs in batches) + MongoDB Circular Modulo Selector (`(ptr+2)%50` for 2 Hard Problems) + 120-Minute HUD Countdown.
   * **4. Evaluation Engine:** Groq Cloud (`llama-3.3-70b-versatile` / `qwen3.8-27b`) returning `{passed, score, feedback, time_complexity}`.
   * **5. ML Intelligence Layer:** ColumnTransformer (TF-IDF + Scaled Metrics) $\rightarrow$ Logistic Regression (Domain) + Gradient Boosting (Salary).
-  * **6. Presentation Layer:** FastAPI Backend + React 18 / Tailwind CSS SPA + Docker Container.
+  * **6. Presentation Layer:** FastAPI Backend + Vanilla JS SPA (`static/index.html`) + Docker Container.
 
 > **🗣️ Presenter Script (60 Seconds):**  
-> *"Here is our complete system architecture. It begins at the Ingestion Layer, where any resume—PDF, Word, or image—is parsed. If a candidate uploads a scanned photo, our system automatically falls back to Poppler and Tesseract OCR. Next, our NLP layer classifies sections and maps extracted terms to 170+ standardized skills. This populates a customized 10-question test session: 5 easy MCQs generated on the fly, 3 moderate problems, and 2 hard algorithmic challenges chosen by our circular modulo algorithm so retakes are never identical. When the candidate writes code in our in-browser editor, an LLM Judge evaluates their solution in under two seconds. Finally, our early-fusion ML models output their career domain and market salary package."*
+> *"Here is our complete system architecture. It begins at the Ingestion Layer, where any resume—PDF, Word, or image—is parsed. If a candidate uploads a scanned photo, our system automatically falls back to Poppler and Tesseract OCR. Next, our NLP layer classifies sections and maps extracted terms to 170+ standardized skills. This populates a customized 25-question test session: 20 easy MCQs generated on the fly, 3 moderate problems, and 2 hard algorithmic challenges chosen by our circular modulo algorithm so retakes are never identical. When the candidate writes code in our in-browser editor, an LLM Judge evaluates their solution in under two seconds. Finally, our early-fusion ML models output their career domain and market salary package."*
 
 ---
 
@@ -159,7 +159,7 @@
 * **The 4-Step Interactive Candidate Journey:**
   * **Step 1: Upload Resume:** Drag-and-drop PDF/DOCX/Image with live OCR feedback and instant contact profile card.
   * **Step 2: Skill Selector:** Candidate reviews High vs. Medium confidence skills, toggles targets, and initiates exam.
-  * **Step 3: 90-Minute Timed Assessment:** Live countdown HUD, Monaco-style Python code editor, and "Test with AI" instant feedback.
+  * **Step 3: 120-Minute Timed Assessment:** Live countdown HUD, Monaco-style Python code editor, and "Test with AI" instant feedback.
   * **Step 4: Career & Salary Dashboard:**
     * Executive scorecard (MCQ accuracy, coding score, test duration).
     * Primary job domain badge with confidence percentage.
@@ -167,7 +167,7 @@
     * **Salary Package Display:** CTC estimate (e.g. ₹16.5 LPA), confidence range (₹14.8 – ₹18.2 LPA), and compensation tier.
 
 > **🗣️ Presenter Script (60 Seconds):**  
-> *"From a user experience standpoint, ResuListic is built as an intuitive four-step journey. The candidate uploads their resume, reviews their extracted skills, enters a 90-minute timed testing environment with an integrated code editor, and receives a comprehensive executive dashboard. The dashboard doesn't just give a pass/fail; it provides deep career intelligence: showing their primary domain, secondary career switch recommendations, the exact missing skills needed to bridge the gap, and an itemized breakdown of their predicted market salary package."*
+> *"From a user experience standpoint, ResuListic is built as an intuitive four-step journey. The candidate uploads their resume, reviews their extracted skills, enters a 120-minute timed testing environment with an integrated code editor, and receives a comprehensive executive dashboard. The dashboard doesn't just give a pass/fail; it provides deep career intelligence: showing their primary domain, secondary career switch recommendations, the exact missing skills needed to bridge the gap, and an itemized breakdown of their predicted market salary package."*
 
 ---
 
@@ -196,7 +196,7 @@
   * Gaur & Bansal (2023) — *Predictive Modeling of Software Engineer Compensation*
 * **Live System Demo Links:**
   * **Localhost URL:** `http://localhost:8000`
-  * **Docker Container:** `resulistic-app` (FastAPI + React 18 SPA)
+  * **Docker Container:** `resulistic-app` (FastAPI + Vanilla JS SPA)
   * **Public Tunnel:** `https://edges-cooling-mil-refine.trycloudflare.com`
 
 > **🗣️ Presenter Script (30 Seconds):**  

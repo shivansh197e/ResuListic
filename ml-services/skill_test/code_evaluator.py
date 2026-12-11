@@ -1,5 +1,9 @@
 """code_evaluator.py — Minimalist Groq LLM-as-a-Judge code evaluation engine and MongoDB persistence."""
-import ast, os, json, time, re
+import ast
+import json
+import os
+import re
+import time
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 from bson import ObjectId
@@ -50,7 +54,7 @@ def mock_evaluate_code(code: str, problem_description: str = "", reference_solut
         return {"passed": False, "score": 0, "feedback": "Submission is empty or incomplete.", "time_complexity": "N/A"}
 
     # Strip comments to inspect real code
-    code_lines = [l.strip() for l in c_clean.split("\n") if l.strip() and not l.strip().startswith(("#", "//"))]
+    code_lines = [ln.strip() for ln in c_clean.split("\n") if ln.strip() and not ln.strip().startswith(("#", "//"))]
     stripped_code = "".join(code_lines).replace(" ", "")
 
     # Reject untouched starter code or trivial stubs

@@ -7,7 +7,7 @@ ResuListic uses a single MongoDB database (`resulistic_db`) accessed via PyMongo
 ### `users`
 Stores verified candidate accounts and DPDP/GDPR consent metadata.
 
-- **Key fields:** `_id` (`usr_<hex>`), `email_raw`, `email_canonical`, `email_verified_at`, `created_at`, `updated_at`, `deleted_at`, `consent_version`, `consented_at`, `marketing_opt_in` (boolean, default `false`), `mfa_methods` (`{ passkeys: [], totp_enabled: false }`).
+- **Key fields:** `_id` (`usr_<hex>`), `email_raw`, `email_canonical`, `full_name`, `phone_e164`, `password_hash` (Argon2id), `email_verified_at`, `created_at`, `updated_at`, `deleted_at`, `consent_version`, `consented_at`, `marketing_opt_in` (boolean, default `false`), `mfa_methods` (`{ passkeys: [], totp_enabled: false }`).
 - **Indexes:** `uniq_email_canonical` on `{ email_canonical: 1 }` (`unique: true`).
 
 ### `sessions`
@@ -22,7 +22,7 @@ Stores server-side session hashes and CSRF token hashes.
 ### `auth_tokens`
 Stores hashed single-use OTPs and email-change tokens.
 
-- **Key fields:** `_id` (`tok_<hex>`), `kind` (`"otp"` or `"email_change"`), `email_canonical`, `user_id`, `target_email_raw`, `target_email_canonical`, `token_hash`, `attempts`, `max_attempts` (5 for OTP, 3 for email change), `created_at`, `expires_at` (10m for OTP, 15m for email change), `used_at`.
+- **Key fields:** `_id` (`tok_<hex>`), `kind` (`"otp"`, `"signup_otp"`, or `"email_change"`), `email_canonical`, `user_id`, `pending_signup` (staged signup metadata for `"signup_otp"`), `target_email_raw`, `target_email_canonical`, `token_hash`, `attempts`, `max_attempts` (5 for OTP, 3 for email change), `created_at`, `expires_at` (10m for OTP, 15m for email change), `used_at`.
 - **Indexes:**
   - `idx_auth_token_lookup` on `{ email_canonical: 1, kind: 1, token_hash: 1 }`
   - `idx_auth_token_hash` on `{ token_hash: 1 }`
@@ -40,6 +40,6 @@ Tracks per-IP, per-`email_canonical`, and per-user sliding-window request counts
 - **`resumes`:** Parsed resume JSON keyed by `_id` (`user_id`), containing `profile`, `contact`, and `enrichment.skills` (`high`, `medium`).
 - **`questions_moderate` & `questions_hard`:** Coding problem bank (`skill`, `index`, `title`, `description`, `source`, `source_url`, `tags`).
 - **`solutions`:** Reference solutions (`skill`, `index`, `difficulty`, `reference_solution`, `explanation`).
-- **`user_question_history`:** Circular pointer (`user_id`, `skill`, `hard_pointer`, `test_count`, `last_test_at`) to avoid repeating hard questions.
+- **`user_test_state`:** Circular pointer (`_id: { user_id, skill }`, `hard_pointer`, `test_count`, `last_test_at`) to avoid repeating hard questions (`ml-services/skill_test/circular_tracker.py`).
 - **`test_sessions`:** Generated 25-question sessions (`session_id`, `user_id`, `mode`, `frontend_payload`, `evaluation_key`, `started_at`, `expires_at`).
 - **`test_submissions` & `submissions`:** Submitted full assessments and individual code-judge evaluations.

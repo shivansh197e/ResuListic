@@ -1,0 +1,46 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# sys.path bootstrap occurs before ml-services imports in entry points
+"main.py" = ["E402"]
+"ml-services/salary_predictor/predictor.py" = ["E402"]
+
+# Untouched legacy modules outside Sprint 1 write scope
+"ml-services/skill_test/*" = ["E401", "E402", "E712", "E722", "E741", "F401", "F541", "F841"]
+"ml-services/extraction/*" = ["E402", "E712", "E722", "F401", "F541", "F841"]
+"ml-services/parser/*" = ["E402", "E712", "E722", "F401", "F541", "F841"]
+"ml-services/job_predictor/*" = ["E402", "E712", "E722", "F401", "F541", "F841"]
+"ml-services/builder/*" = ["E402", "E731", "F401", "F841"]
+"ml-services/schema/*" = ["E402", "F401", "F841"]
+"ml-services/salary_predictor/data_generator.py" = ["E402", "F401", "F841"]
+"ml-services/salary_predictor/train_and_evaluate.py" = ["E402", "F401", "F541", "F841"]
+"clean_*.py" = ["E402", "E712", "E722", "F401", "F541", "F841"]
+"data_builder.py" = ["E401", "E402", "E722", "F401", "F541", "F841"]
+"pdf_extractor.py" = ["E402", "E722", "F401", "F541", "F841"]
+"scraper.py" = ["E402", "E722", "F401", "F541", "F841"]
+"take_test.py" = ["E402", "E722", "F401", "F541", "F841"]
+"check_db.py" = ["E402", "E722", "F401", "F541", "F841"]
+"scripts/e2e_te_hardware_suite.py" = ["E402", "E722", "F401", "F541", "F841"]
+"scripts/seed_question_bank.py" = ["E402", "E722", "F401", "F541", "F841"]
+"scripts/stress_assessment_review.py" = ["E402", "E722", "F401", "F541", "F841"]
+"scripts/verify_ui_visual.py" = ["E402", "E722", "F401", "F541", "F841"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "ml-services"]
+markers = [
+    "unit: fast unit tests without external services",
+    "security: authentication, IDOR, CSRF, and DPDP security tests",
+    "integration: API and pipeline integration tests",
+    "e2e: end-to-end browser and full-stack tests",
+    "requires_mongo: tests requiring a live MongoDB connection",
+    "requires_playwright: browser tests requiring Playwright",
+]
+
+[tool.coverage.run]
+source = ["main", "ml-services/auth"]

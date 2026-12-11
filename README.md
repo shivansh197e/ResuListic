@@ -4,11 +4,11 @@ ResuListic is an AI-powered resume intelligence and timed technical assessment p
 
 ## Core features and tech stack
 
-- **Email + OTP authentication:** Passwordless 6-digit OTP login with `HttpOnly` server-side MongoDB sessions, CSRF protection, rate limiting, and DPDP/GDPR account deletion.
+- **Email + Password + 6-digit OTP authentication:** Passwordless OTP and Argon2id password + 6-digit MFA OTP flows with `HttpOnly` server-side MongoDB sessions, CSRF protection, rate limiting, and DPDP/GDPR account deletion.
 - **Resume parsing & skill taxonomy:** Extracts skills, experience, and contact metadata from PDF, DOCX, PNG, and JPG resumes using `pdfplumber`, `PyMuPDF`, `python-docx`, `RapidOCR`/`pytesseract`, and `spaCy`.
 - **25-question timed assessments:** Combines 20 AI-generated MCQs (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` via Groq) with 5 coding/subjective problems and a 120-minute deadline.
 - **Automated code grading & career intelligence:** Evaluates code submissions against a FAANG-style rubric and predicts job domains and salary bands (`scikit-learn`).
-- **Stack:** Python 3.12+, FastAPI, PyMongo (`resulistic_db` on MongoDB Atlas), Vanilla JS SPA (`static/index.html` + `static/auth.js`), and an optional React source workspace (`frontend/`).
+- **Stack:** Python 3.12+, FastAPI, PyMongo (`resulistic_db` on MongoDB Atlas), and a zero-build Vanilla JS SPA (`static/index.html` + `static/auth.js`).
 
 ## Quickstart
 
@@ -25,6 +25,7 @@ ResuListic is an AI-powered resume intelligence and timed technical assessment p
    python -m venv venv
    .\venv\Scripts\Activate.ps1
    pip install -r requirements.txt
+   python -m spacy download en_core_web_md
    ```
 2. Copy `.env.example` to `.env` and fill in `MONGODB_URI`, `AUTH_SECRET`, and `GROQ_API_KEY`:
    ```powershell
@@ -38,22 +39,19 @@ ResuListic is an AI-powered resume intelligence and timed technical assessment p
 
 ## Running tests and common scripts
 
-- **Auth & security suite** (NoSQL injection, canonicalization, concurrent OTP redemption, sessions/CSRF, rate limits, log redaction):
+- **Linting & unit/security suite** (Auth, DPDP, IDOR, CSRF, parsing, taxonomy, and regressions — uses real OTP fixtures in `tests/conftest.py` with `DISABLE_AUTH_FOR_TESTS=0`):
   ```powershell
-  .\venv\Scripts\python.exe -m unittest tests.test_auth_security -v
+  ruff check .
+  $env:DISABLE_AUTH_FOR_TESTS='0'; pytest tests/unit tests/security -v --cov=main --cov=ml-services/auth
   ```
-- **Backend mock session & grading tests** (if running legacy unauthenticated tests, set `DISABLE_AUTH_FOR_TESTS=1`):
+- **Integration & E2E suites:**
   ```powershell
-  $env:DISABLE_AUTH_FOR_TESTS='1'; .\venv\Scripts\python.exe tests\test_reviewer_10_1_backend.py
-  ```
-- **UI & SPA parity checks:**
-  ```powershell
-  .\venv\Scripts\python.exe scripts\verify_m10_ui_quiz.py
-  .\venv\Scripts\python.exe scripts\verify_challenger2_ui.py
+  $env:DISABLE_AUTH_FOR_TESTS='0'; pytest tests/integration -v
   ```
 - **Database connectivity check:**
   ```powershell
-  .\venv\Scripts\python.exe check_db.py
+  python scripts/test_db_crud.py
+  python check_db.py
   ```
 
 ## Documentation index

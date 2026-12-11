@@ -57,6 +57,8 @@ class AuthStore:
         self._db_backoff_until = 0.0
 
     def _check_db(self) -> None:
+        if self.db is None:
+            raise PyMongoError("Database connection unavailable")
         if time.monotonic() < self._db_backoff_until:
             raise PyMongoError("MongoDB circuit breaker active")
 
@@ -181,13 +183,18 @@ class AuthStore:
                         return dict(t)
                 return None
 
-    def redeem_by_hash_atomic(self, kind: str, token_hash: str) -> Optional[dict[str, Any]]:
+    def redeem_by_hash_atomic(
+        self, kind: str, token_hash: str, user_id: Optional[str] = None
+    ) -> Optional[dict[str, Any]]:
         """Atomically redeem a token by kind + token_hash (e.g. email-change token)."""
         now = _utcnow()
+        query: dict[str, Any] = {"kind": kind, "token_hash": token_hash, "used_at": None, "expires_at": {"$gt": now}}
+        if user_id is not None:
+            query["user_id"] = user_id
         try:
             self._check_db()
             return self.db.auth_tokens.find_one_and_update(
-                {"kind": kind, "token_hash": token_hash, "used_at": None, "expires_at": {"$gt": now}},
+                query,
                 {"$set": {"used_at": now}},
                 return_document=ReturnDocument.AFTER,
             )
@@ -195,7 +202,13 @@ class AuthStore:
             self._trip_db()
             with self._lock:
                 for t in self._mem_tokens:
-                    if t["kind"] == kind and t["token_hash"] == token_hash and t["used_at"] is None and t["expires_at"] > now:
+                    if (
+                        t["kind"] == kind
+                        and t["token_hash"] == token_hash
+                        and t["used_at"] is None
+                        and t["expires_at"] > now
+                        and (user_id is None or t.get("user_id") == user_id)
+                    ):
                         t["used_at"] = now
                         return dict(t)
                 return None
@@ -380,35 +393,70 @@ class AuthStore:
                 self._mem_users[new_canonical] = u
                 return True
 
-    def delete_user_and_sessions(self, user_id: str) -> None:
+    def delete_user_and_sessions(self, user_id: str, email_canonical: Optional[str] = None) -> None:
         now = _utcnow()
         anon = f"deleted_{uuid.uuid4().hex[:12]}@deleted.invalid"
         try:
             self._check_db()
-            self.db.sessions.delete_many({"user_id": user_id})
+            if not email_canonical:
+                existing_doc = self.db.users.find_one({"_id": user_id})
+                if existing_doc:
+                    email_canonical = existing_doc.get("email_canonical")
+            token_or: list[dict[str, Any]] = [{"user_id": user_id}]
+            if email_canonical:
+                token_or.append({"email_canonical": email_canonical})
+            self.db.auth_tokens.delete_many({"$or": token_or})
+            self.db.resumes.delete_many({"_id": user_id})
+            self.db.test_sessions.delete_many({"$or": [{"user_id": user_id}, {"frontend_payload.user_id": user_id}]})
+            self.db.test_submissions.delete_many({"user_id": user_id})
+            self.db.submissions.delete_many({"user_id": user_id})
+            self.db.user_test_state.delete_many({"$or": [{"_id.user_id": user_id}, {"user_id": user_id}]})
             self.db.users.update_one(
                 {"_id": user_id},
                 {
                     "$set": {
                         "email_raw": anon,
                         "email_canonical": anon,
+                        "full_name": "",
+                        "phone_e164": "",
+                        "password_hash": "",
+                        "mfa_methods": {"passkeys": [], "totp_enabled": False},
+                        "marketing_opt_in": False,
                         "deleted_at": now,
                         "updated_at": now,
-                        "marketing_opt_in": False,
                     }
                 },
             )
-            self.db.resumes.delete_many({"_id": user_id})
+            self.db.sessions.delete_many({"user_id": user_id})
         except PyMongoError:
             self._trip_db()
-            with self._lock:
-                for sh in [k for k, v in self._mem_sessions.items() if v["user_id"] == user_id]:
-                    self._mem_sessions.pop(sh, None)
-                old_key = next((k for k, v in self._mem_users.items() if v["_id"] == user_id), None)
-                if old_key:
-                    u = self._mem_users.pop(old_key)
-                    u.update({"email_raw": anon, "email_canonical": anon, "deleted_at": now, "marketing_opt_in": False})
-                    self._mem_users[anon] = u
+            raise
+
+        with self._lock:
+            for sh in [k for k, v in self._mem_sessions.items() if v.get("user_id") == user_id]:
+                self._mem_sessions.pop(sh, None)
+            self._mem_tokens = [
+                t for t in self._mem_tokens
+                if t.get("user_id") != user_id
+                and (not email_canonical or t.get("email_canonical") != email_canonical)
+            ]
+            old_key = next((k for k, v in self._mem_users.items() if v.get("_id") == user_id), None)
+            if old_key is not None:
+                u = self._mem_users.pop(old_key)
+                u.update(
+                    {
+                        "email_raw": anon,
+                        "email_canonical": anon,
+                        "full_name": "",
+                        "phone_e164": "",
+                        "password_hash": "",
+                        "mfa_methods": {"passkeys": [], "totp_enabled": False},
+                        "marketing_opt_in": False,
+                        "deleted_at": now,
+                        "updated_at": now,
+                    }
+                )
+                self._mem_users[anon] = u
 
     # ── Sessions ─────────────────────────────────────────────────
     def create_session(self, doc: dict[str, Any]) -> None:
@@ -449,18 +497,20 @@ class AuthStore:
             self.db.sessions.delete_one({"session_hash": session_hash})
         except PyMongoError:
             self._trip_db()
+        finally:
             with self._lock:
                 self._mem_sessions.pop(session_hash, None)
 
     def delete_all_user_sessions(self, user_id: str) -> int:
+        db_deleted: Optional[int] = None
         try:
             self._check_db()
             res = self.db.sessions.delete_many({"user_id": user_id})
-            return int(res.deleted_count)
+            db_deleted = int(res.deleted_count)
         except PyMongoError:
             self._trip_db()
-            with self._lock:
-                keys = [k for k, v in self._mem_sessions.items() if v["user_id"] == user_id]
-                for k in keys:
-                    self._mem_sessions.pop(k, None)
-                return len(keys)
+        with self._lock:
+            keys = [k for k, v in self._mem_sessions.items() if v.get("user_id") == user_id]
+            for k in keys:
+                self._mem_sessions.pop(k, None)
+        return db_deleted if db_deleted is not None else len(keys)

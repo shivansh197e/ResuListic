@@ -64,7 +64,7 @@ We benchmarked multiple state-of-the-art algorithms before selecting our product
 | **Stage 1: Parsing** | Unstructured file (`.pdf`, `.docx`, `.png`, `.jpg`) + `user_id` | Structured JSON profile: Name, Email, Phone, High- & Medium-Confidence Skills. |
 | **Stage 2: Assessment** | Extracted candidate skills + Selected test domain | 25-Question Test Session (20 Groq MCQs, 3 Moderate Coding, 2 Hard Coding via circular pointer) + 120-minute deadline. |
 | **Stage 3: AI Judge** | Candidate Python code + Question description + Hidden reference solution | Structured JSON: `{passed: bool, score: 0-100, feedback: str, time_complexity: str}`. |
-| **Stage 4: Prediction** | Early-fusion vector: Resume TF-IDF (1,500 dims) + MCQ score + Coding score + Total score + Skill count | 1. Primary Job Domain & Confidence %<br>2. Career Transition Pathways & Missing Skill Pills<br>3. Predicted CTC in LPA (e.g., ₹16.5 LPA) & Confidence Range. |
+| **Stage 4: Prediction** | Early-fusion vector: Resume TF-IDF (1,500 dims) + MCQ score + Coding score + Total score + Skill count | 1. Primary Job Domain & Confidence %<br>2. Career Transition Pathways & Missing Skill Pills<br>3. Predicted CTC in LPA (3.0–30.0+ LPA employed, or `< 3.0 LPA Unemployed`) & Confidence Range. |
 
 ---
 
@@ -75,7 +75,7 @@ We utilized a combination of **real-world resumes**, **standardized competitive 
 **Detailed Breakdown:**
 1. **Resume Ingestion Set:** 50+ diverse student and industry resumes spanning single-column, multi-column, LaTeX academic formats, and scanned image captures to test the OCR fallback.
 2. **Algorithmic Question Bank:** 50+ vetted Data Structures and Algorithms problems (LeetCode/GeeksforGeeks standard) categorized into Moderate and Hard, stored in MongoDB Atlas collections (`questions_moderate`, `questions_hard`, `solutions`).
-3. **ML Training & Benchmark Dataset:** 1,000 synthetic, curated candidate records representing 5 distinct engineering domains (*Backend*, *Cloud/DevOps*, *Data Science/AI*, *Frontend*, *Mobile*). Each record contains raw resume text, normalized skill counts, empirical test scores (MCQ 0–100, Coding 0–100), and target domain and CTC compensation figures (ranging from 4.0 to 30.0+ LPA).
+3. **ML Training & Benchmark Dataset:** 1,000 synthetic, curated candidate records representing 5 distinct engineering domains (*Backend*, *Cloud/DevOps*, *Data Science/AI*, *Frontend*, *Mobile*). Each record contains raw resume text, normalized skill counts, empirical test scores (MCQ 0–100, Coding 0–100), and target domain and CTC compensation figures (4.0 to 30.0+ LPA benchmark data; runtime inference outputs 3.0–30.0+ LPA or `< 3.0 LPA` `Unemployed` status when score < 10 or predicted package < 3.0 LPA).
 
 ---
 

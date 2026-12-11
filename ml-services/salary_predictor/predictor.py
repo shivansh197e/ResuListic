@@ -18,7 +18,7 @@ _ML_SERVICES_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, ".."))
 if _ML_SERVICES_DIR not in sys.path:
     sys.path.insert(0, _ML_SERVICES_DIR)
 
-from salary_predictor.data_generator import HIGH_IMPACT_SKILLS, DOMAINS, count_high_impact_skills
+from salary_predictor.data_generator import DOMAINS, count_high_impact_skills
 
 # Standard Market Baseline Averages per Domain for Freshers / Early Career (x_std)
 DOMAIN_MARKET_AVG = {
@@ -242,7 +242,7 @@ def predict_salary(
     }
 
 
-def predict_salary_for_user(db, user_id: str) -> Dict[str, Any]:
+def predict_salary_for_user(db, user_id: str, experience_tier: str = "fresher") -> Dict[str, Any]:
     """Auto-resolves candidate resume, college details, and test submissions from MongoDB Atlas."""
     if db is None:
         raise ValueError("Database connection required.")
@@ -268,13 +268,14 @@ def predict_salary_for_user(db, user_id: str) -> Dict[str, Any]:
     # Fetch latest test submission score
     total_score = 70.0
     latest_sub = db.test_submissions.find_one({"user_id": user_id}, sort=[("submitted_at", -1)])
-    if latest_sub and "score" in latest_sub:
-        total_score = float(latest_sub.get("score", 70.0))
+    if latest_sub and latest_sub.get("score") is not None:
+        total_score = float(latest_sub["score"])
 
     res = predict_salary(
         skills=all_skills,
         domain=domain,
         total_score=total_score,
+        experience_tier=experience_tier or "fresher",
         resume_text=combined_resume_text,
     )
 

@@ -29,9 +29,9 @@
 
 In contemporary recruitment ecosystems, traditional Applicant Tracking Systems (ATS) rely predominantly on superficial keyword-matching heuristics. This paradigm induces a dual vulnerability: candidates inflate keyword density on static resumes to bypass filters, while recruiters struggle to authenticate authentic hands-on competency, resulting in inefficient hiring funnels and misaligned career placements. To resolve these challenges, this project introduces **ResuListic**, an end-to-end intelligent career intelligence and candidate appraisal platform that unifies multimodal information extraction, adaptive technical examination, Large Language Model (LLM)-as-a-Judge evaluation, and supervised machine learning for job domain classification and market compensation forecasting.
 
-The architecture comprises five interconnected tiers: (1) a multi-format document parser capable of ingesting PDF, DOCX, and image formats with automated Tesseract OCR and Poppler fallback routines; (2) an NLP entity extraction engine driven by spaCy (`en_core_web_md`) and contextual regular expressions mapping text against a standardized 170+ technology skill taxonomy across high- and medium-confidence tiers; (3) an adaptive, 90-minute time-bound technical assessment engine blending generative MCQs with a deterministic modulo-pointer circular question tracker; (4) an automated LLM-as-a-Judge evaluation subsystem powered by Groq Llama-3/Qwen models delivering structured scoring, functional validation, and Big-O algorithmic complexity analysis; and (5) an early-fusion machine learning layer combining TF-IDF textual vectors with standardized assessment metrics. 
+The architecture comprises five interconnected tiers: (1) a multi-format document parser capable of ingesting PDF, DOCX, and image formats with automated Tesseract OCR and Poppler fallback routines; (2) an NLP entity extraction engine driven by spaCy (`en_core_web_md`) and contextual regular expressions mapping text against a standardized 170+ technology skill taxonomy across high- and medium-confidence tiers; (3) an adaptive, 120-minute time-bound technical assessment engine blending generative MCQs with a deterministic modulo-pointer circular question tracker; (4) an automated LLM-as-a-Judge evaluation subsystem powered by Groq Llama-3/Qwen models delivering structured scoring, functional validation, and Big-O algorithmic complexity analysis; and (5) an early-fusion machine learning layer combining TF-IDF textual vectors with standardized assessment metrics. 
 
-Benchmarking across four classifiers demonstrated that Multinomial Logistic Regression achieves a test accuracy and macro F1-score of 1.00 on five target domains (*Backend*, *Cloud/DevOps*, *Data Science/AI*, *Frontend*, and *Mobile*), offering calibrated posterior probabilities to compute career switch feasibility and skill-gap recommendations. Simultaneously, a Gradient Boosting Regressor predicts industry salary compensation packages ranging from 4.0 to 30.0+ LPA with an $R^2$ score of 0.9945 and a Mean Absolute Error (MAE) of 0.4189 LPA (~₹41,890). The entire architecture is dockerized and exposed via FastAPI with a reactive React 18 single-page application, demonstrating a production-grade, objective, and transparent AI-driven recruitment pipeline.
+Benchmarking across four classifiers demonstrated that Multinomial Logistic Regression achieves a test accuracy and macro F1-score of 1.00 on five target domains (*Backend*, *Cloud/DevOps*, *Data Science/AI*, *Frontend*, and *Mobile*), offering calibrated posterior probabilities to compute career switch feasibility and skill-gap recommendations. Simultaneously, a Gradient Boosting Regressor predicts industry salary compensation packages ranging from 4.0 to 30.0+ LPA with an $R^2$ score of 0.9945 and a Mean Absolute Error (MAE) of 0.4189 LPA (~₹41,890). The entire architecture is dockerized and exposed via FastAPI with a zero-build Vanilla JS single-page application, demonstrating a production-grade, objective, and transparent AI-driven recruitment pipeline.
 
 *Keywords:* Resume Parsing, Optical Character Recognition, spaCy NLP, LLM-as-a-Judge, Multi-Class Classification, Gradient Boosting Regression, Salary Prediction, Career Intelligence.
 
@@ -66,7 +66,7 @@ To address this multifaceted problem, ResuListic was developed with the followin
 4. **LLM-as-a-Judge Code Evaluation:** Engineer an automated technical interview grader using Groq-hosted open-source foundation models (`llama-3.3-70b-versatile` / `qwen3.8-27b`) returning functional correctness, test scores (0–100), algorithmic time complexity, and contextual feedback.
 5. **Multi-Domain Job Classification:** Train, benchmark, and deploy a supervised multi-class classifier across five primary engineering domains (*Backend*, *Cloud/DevOps*, *Data Science/AI*, *Frontend*, *Mobile*), utilizing early-fusion feature engineering and outputting class probabilities for career switch path generation.
 6. **Continuous Compensation Regression (4–30+ LPA):** Develop and calibrate a non-linear regression pipeline mapping candidate skill diversity, domain weightings, and assessment scores into accurate CTC compensation brackets.
-7. **End-to-End System Integration & Productionization:** Package the entire system into an asynchronous FastAPI backend and React 18 single-page application (SPA), containerized via Docker for cloud-agnostic deployment.
+7. **End-to-End System Integration & Productionization:** Package the entire system into an asynchronous FastAPI backend and Vanilla JS single-page application (SPA), containerized via Docker for cloud-agnostic deployment.
 
 ---
 
@@ -107,11 +107,11 @@ flowchart TD
     G --> H[("MongoDB Atlas: resumes collection")]
     
     H --> I["Dynamic Test Orchestrator (POST /api/start-test)"]
-    I -->|"5 Easy MCQs"| J["Gemini / Groq LLM Structured JSON"]
+    I -->|"20 Easy MCQs"| J["Gemini / Groq LLM Structured JSON"]
     I -->|"3 Moderate Coding"| K[("DB: questions_moderate")]
     I -->|"2 Hard Coding"| L["Circular Linked List Pointer Engine: (ptr+2)%50"]
     
-    J & K & L --> M["90-Minute Timed Assessment HUD (React 18 SPA)"]
+    J & K & L --> M["120-Minute Timed Assessment HUD (Vanilla JS SPA)"]
     M -->|"Code Runs / Checks"| N["LLM-as-a-Judge API (POST /api/evaluate)"]
     N --> O["Groq LLaMA-3.3-70B / Qwen Engine"]
     O -->|"Score, Feedback, Big-O"| M
@@ -152,11 +152,11 @@ The extracted text buffer undergoes hierarchical semantic decomposition:
 
 ---
 
-### 6.4 Adaptive 90-Minute Assessment Engine
+### 6.4 Adaptive 120-Minute Assessment Engine
 Upon completing resume ingestion, the candidate reviews their extracted skills via `GET /api/user-skills/{user_id}` and launches an assessment via `POST /api/start-test`.
 
 **Session Composition Contract (25 Questions):**
-* **5 Easy Conceptual MCQs:** Generated on-the-fly using Google Gemini / Groq LLM under strict JSON schema enforcement (`question`, `options [A, B, C, D]`, `correct_answer`, `explanation`). Questions are dynamically tailored to the candidate's top extracted high-confidence skills.
+* **20 Easy Conceptual MCQs:** Generated on-the-fly using Google Gemini / Groq LLM under strict JSON schema enforcement (`question`, `options [A, B, C, D]`, `correct_answer`, `explanation`). Questions are dynamically tailored to the candidate's top extracted high-confidence skills.
 * **3 Moderate Coding Challenges:** Sampled deterministically from MongoDB Atlas collections (`questions_moderate`) covering core data structures, algorithms, and practical development scenarios.
 * **2 Hard Coding Challenges (Circular Modulo Pointer):** To guarantee that retakes do not present repetitive problems, a pointer $P_u$ is tracked per user in the `user_test_state` collection:
   $$P_{\text{next}} = (P_{\text{current}} + 2) \pmod{N}, \quad \text{where } N = 50$$
@@ -329,17 +329,17 @@ The software architecture was validated using an exhaustive automated testing su
 The **ResuListic** project successfully implemented a complete, production-ready AI career intelligence platform:
 1. Engineered a multi-format resume extractor supporting PDF, Word, and image uploads with automated OCR fallback.
 2. Built an NLP taxonomy normalizer extracting 170+ technical competencies with two-tier confidence stratification.
-3. Designed an adaptive 90-minute timed testing engine incorporating generative MCQs and non-repeating circular modulo algorithmic coding problems.
+3. Designed an adaptive 120-minute timed testing engine incorporating generative MCQs and non-repeating circular modulo algorithmic coding problems.
 4. Integrated an automated LLM-as-a-Judge code evaluator providing functional scoring and Big-O computational complexity critique.
 5. Deployed a high-precision multi-class Job Domain Classifier ($F_1 = 1.00$) providing dynamic career switch pathways and missing skill identification.
 6. Calibrated a non-linear Salary Regressor ($R^2 = 0.9945$, $\text{MAE} = 0.4189\text{ LPA}$) predicting candidate CTC across 4.0 to 30.0+ LPA brackets.
-7. Shipped a containerized, cloud-deployable full-stack application with an intuitive React 18 single-page interface.
+7. Shipped a containerized, cloud-deployable full-stack application with an intuitive Vanilla JS single-page interface.
 
 ### 8.2 Future Scope & Research Extensions
 While the current implementation achieves high accuracy and operational stability, the following enhancements are envisioned:
 1. **Generative Resume Optimization:** An AI assistant that analyzes the candidate's test score and suggests targeted resume revisions to better showcase proven competencies.
 2. **Real-Time Voice Technical Interviewer:** Integrating the Gemini 2.0 Live WebSockets API to conduct dynamic, spoken technical viva rounds assessing candidate communication alongside code writing.
-3. **Plagiarism & Anti-Cheating Telemetry:** Embedding in-browser keystroke cadence analysis, tab-switch monitors, and copy-paste detection during the 90-minute exam.
+3. **Plagiarism & Anti-Cheating Telemetry:** Embedding in-browser keystroke cadence analysis, tab-switch monitors, and copy-paste detection during the 120-minute exam.
 4. **Vector Database Semantic Search:** Indexing job descriptions from real-time corporate career portals into a Vector DB (e.g., Pinecone or MongoDB Atlas Vector Search) using text embeddings (`text-embedding-004`) for fine-grained job requisition matching.
 
 ---

@@ -1,15 +1,16 @@
 import os
 import sys
-import shutil
 import uuid
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from pymongo import MongoClient, ReadPreference
 from dotenv import load_dotenv
 
 from datetime import datetime, timezone
+from typing import Any, Optional
+from pydantic import BaseModel, ConfigDict, Field
 
 # Load environment variables early so dependent modules have API keys
 load_dotenv()
@@ -24,12 +25,11 @@ if sys.platform.startswith("win"):
 # Ensure the ml-services module is accessible
 sys.path.append(os.path.join(os.path.dirname(__file__), 'ml-services'))
 
-try:
-    from builder.resume_builder import build_resume_document
-except Exception:
-    build_resume_document = None
+from builder.resume_builder import build_resume_document
 
 from schema.question_schema import (
+    TestSessionOut,
+    TestSubmissionResponse,
     StartTestRequest,
     AnswerSubmission,
     EvaluateRequest,
@@ -40,10 +40,7 @@ from schema.question_schema import (
     PredictSalaryResponse,
 )
 
-try:
-    from skill_test.question_selector import generate_test_session
-except Exception:
-    generate_test_session = None
+from skill_test.question_selector import generate_test_session
 
 from skill_test.code_evaluator import (
     evaluate_code,
@@ -66,17 +63,8 @@ from auth.security import (
     mask_email,
 )
 from auth.service import AuthService
-try:
-    from skill_test.mock_session import CANONICAL_MCQ_EXPLANATIONS, CANONICAL_CODING_BENCHMARKS
-except Exception:
-    CANONICAL_MCQ_EXPLANATIONS = {}
-    CANONICAL_CODING_BENCHMARKS = {}
-
-try:
-    from extraction.skill_taxonomy import get_canonical_skill, get_parent_skill
-except Exception:
-    get_canonical_skill = lambda s: ""
-    get_parent_skill = lambda s: ""
+from skill_test.mock_session import CANONICAL_MCQ_EXPLANATIONS, CANONICAL_CODING_BENCHMARKS
+from extraction.skill_taxonomy import get_canonical_skill, get_parent_skill
 from job_predictor.predictor import (
     predict_job_domain,
     predict_for_user,
@@ -88,6 +76,114 @@ from salary_predictor.predictor import (
 
 # Initialize FastAPI App
 app = FastAPI(title="ResuListic API", version="1.0", description="API for Resume Parsing and Skill Testing")
+
+
+class StartTestRequestStrict(StartTestRequest):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+
+class AnswerSubmissionStrict(AnswerSubmission):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+
+class PredictDomainRequestStrict(PredictDomainRequest):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+
+class PredictSalaryRequestStrict(PredictSalaryRequest):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+
+class HealthOut(BaseModel):
+    status: str
+    message: str
+    server_time: str
+
+
+class OTPRequestOut(BaseModel):
+    message: str
+    expires_in_seconds: int
+    cooldown_seconds: int
+    dev_otp: Optional[str] = None
+
+
+class SignupOTPRequestOut(BaseModel):
+    message: str
+    email_masked: str
+    expires_in_seconds: int
+    cooldown_seconds: int
+    remaining_attempts: int
+    dev_otp: Optional[str] = None
+
+
+class AuthUserOut(BaseModel):
+    user_id: str
+    full_name: str = ""
+    email: str
+    email_masked: str
+    phone_e164: str = ""
+    email_verified: bool
+    consent_version: str = ""
+
+
+class AuthSessionOut(BaseModel):
+    user: AuthUserOut
+    csrf_token: str
+    idle_expires_at: str
+    absolute_expires_at: str
+
+
+class AuthMeOut(BaseModel):
+    authenticated: bool = True
+    user: AuthUserOut
+    server_time: str
+
+
+class AuthPingOut(BaseModel):
+    ok: bool = True
+    idle_expires_at: str
+    absolute_expires_at: str
+    server_time: str
+
+
+class MessageOut(BaseModel):
+    message: str
+
+
+class LogoutAllOut(BaseModel):
+    message: str
+    sessions_revoked: int
+
+
+class EmailChangeConfirmOut(BaseModel):
+    email: str
+    email_masked: str
+    csrf_token: str
+    idle_expires_at: str
+    absolute_expires_at: str
+
+
+class ParseResumeOut(BaseModel):
+    message: str
+    data: dict[str, Any]
+
+
+class UserSkillsOut(BaseModel):
+    high_confidence: list[str]
+    medium_confidence: list[str]
+
+
+class SubmitTestResponseOut(TestSubmissionResponse):
+    answer_review: list[dict] = Field(default_factory=list)
+
+
+def _iso_or_empty(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, datetime):
+        dt = val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
+    return str(val)
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 _mock_sessions = {}
@@ -250,12 +346,16 @@ def read_root():
         )
     return {"status": "online", "message": "Welcome to the ResuListic API!"}
 
-@app.get("/api/health")
+@app.get("/api/health", response_model=HealthOut)
 def health_check():
-    return {"status": "online", "message": "ResuListic backend operational"}
+    return {
+        "status": "online",
+        "message": "ResuListic backend operational",
+        "server_time": datetime.now(timezone.utc).isoformat(),
+    }
 
 
-@app.post("/api/auth/request-otp")
+@app.post("/api/auth/request-otp", response_model=OTPRequestOut, response_model_exclude_none=True)
 def auth_request_otp(payload: RequestOTPIn, req: Request):
     result = auth_service.request_otp(
         raw_email=payload.email,
@@ -269,7 +369,7 @@ def auth_request_otp(payload: RequestOTPIn, req: Request):
     return result
 
 
-@app.post("/api/auth/verify-otp")
+@app.post("/api/auth/verify-otp", response_model=AuthSessionOut)
 def auth_verify_otp(payload: VerifyOTPIn, req: Request, resp: Response):
     data = auth_service.verify_otp(
         raw_email=payload.email,
@@ -281,7 +381,7 @@ def auth_verify_otp(payload: VerifyOTPIn, req: Request, resp: Response):
     return data
 
 
-@app.post("/api/auth/login/password")
+@app.post("/api/auth/login/password", response_model=OTPRequestOut, response_model_exclude_none=True)
 def auth_login_password(payload: LoginPasswordIn, req: Request):
     result = auth_service.login_with_password(
         raw_email=payload.email,
@@ -296,7 +396,7 @@ def auth_login_password(payload: LoginPasswordIn, req: Request):
     return result
 
 
-@app.post("/api/auth/signup/request-otp")
+@app.post("/api/auth/signup/request-otp", response_model=SignupOTPRequestOut, response_model_exclude_none=True)
 def auth_signup_request_otp(payload: SignupRequestOTPIn, req: Request):
     result = auth_service.signup_request_otp(
         full_name=payload.full_name,
@@ -315,7 +415,7 @@ def auth_signup_request_otp(payload: SignupRequestOTPIn, req: Request):
     return result
 
 
-@app.post("/api/auth/signup/verify-otp")
+@app.post("/api/auth/signup/verify-otp", response_model=AuthSessionOut)
 def auth_signup_verify_otp(payload: SignupVerifyOTPIn, req: Request, resp: Response):
     data = auth_service.signup_verify_otp(
         raw_email=payload.email,
@@ -326,56 +426,86 @@ def auth_signup_verify_otp(payload: SignupVerifyOTPIn, req: Request, resp: Respo
     return data
 
 
-@app.get("/api/auth/me")
+@app.get("/api/auth/me", response_model=AuthMeOut)
 def auth_me(auth=Depends(require_auth)):
     user = auth["user"]
     return {
         "authenticated": True,
         "user": {
             "user_id": user["_id"],
+            "full_name": user.get("full_name", ""),
             "email": user.get("email_raw", ""),
             "email_masked": mask_email(user.get("email_raw", "")),
+            "phone_e164": user.get("phone_e164", ""),
             "email_verified": bool(user.get("email_verified_at")),
             "consent_version": user.get("consent_version", ""),
         },
+        "server_time": datetime.now(timezone.utc).isoformat(),
     }
 
 
-@app.post("/api/auth/logout")
+@app.post("/api/auth/ping", response_model=AuthPingOut)
+def auth_ping(auth=Depends(require_auth)):
+    sess = auth.get("session") or {}
+    return {
+        "ok": True,
+        "idle_expires_at": _iso_or_empty(sess.get("idle_expires_at")),
+        "absolute_expires_at": _iso_or_empty(sess.get("absolute_expires_at")),
+        "server_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.post("/api/auth/logout", response_model=MessageOut)
 def auth_logout(req: Request, resp: Response, auth=Depends(require_auth)):
     auth_service.logout(auth.get("raw_session"), _client_ip(req))
     _clear_auth_cookies(req, resp)
     return {"message": "Logged out successfully."}
 
 
-@app.post("/api/auth/logout-all")
+@app.post("/api/auth/logout-all", response_model=LogoutAllOut)
 def auth_logout_all(req: Request, resp: Response, auth=Depends(require_auth)):
     revoked = auth_service.logout_all(auth["user"], _client_ip(req))
     _clear_auth_cookies(req, resp)
     return {"message": "Logged out of all devices.", "sessions_revoked": revoked}
 
 
-@app.post("/api/auth/email-change/request")
+@app.post("/api/auth/email-change/request", response_model=MessageOut)
 def auth_request_email_change(payload: RequestEmailChangeIn, req: Request, auth=Depends(require_auth)):
     return auth_service.request_email_change(auth["user"], auth["session"], payload.new_email, _client_ip(req))
 
 
-@app.post("/api/auth/email-change/confirm")
+@app.post("/api/auth/email-change/confirm", response_model=EmailChangeConfirmOut)
 def auth_confirm_email_change(payload: ConfirmEmailChangeIn, req: Request, resp: Response, auth=Depends(require_auth)):
     out = auth_service.confirm_email_change(auth["user"], auth["raw_session"], payload.token, _client_ip(req))
     _set_auth_cookies(req, resp, out.pop("raw_session"), out["csrf_token"])
     return out
 
 
-@app.delete("/api/auth/account")
+@app.delete("/api/auth/account", response_model=MessageOut)
 def auth_delete_account(req: Request, resp: Response, auth=Depends(require_auth)):
-    auth_service.delete_account(auth["user"], _client_ip(req))
+    user = auth["user"]
+    auth_service.delete_account(user, auth["session"], _client_ip(req))
+    uid = str(user["_id"])
+    _parsed_resumes.pop(uid, None)
+    for sid in [
+        k for k, v in _mock_sessions.items()
+        if (v.get("user_id") or v.get("frontend_payload", {}).get("user_id")) == uid
+    ]:
+        _mock_sessions.pop(sid, None)
+    for pair in [p for p in _mock_submitted_sessions if len(p) == 2 and p[1] == uid]:
+        _mock_submitted_sessions.discard(pair)
+    email_can = str(user.get("email_canonical") or "").strip().lower()
+    email_raw = str(user.get("email_raw") or "").strip().lower()
+    if email_can:
+        auth_mailer.dev_preview_otps.pop(email_can, None)
+    if email_raw:
+        auth_mailer.dev_preview_otps.pop(email_raw, None)
     _clear_auth_cookies(req, resp)
     return {"message": "Account deleted and all active sessions invalidated."}
 
 
-@app.post("/api/parse-resume")
-async def parse_resume(user_id: str | None = Form(default=None), file: UploadFile = File(...), _auth=Depends(require_auth)):
+@app.post("/api/parse-resume", response_model=ParseResumeOut)
+def parse_resume(user_id: str | None = Form(default=None), file: UploadFile = File(...), _auth=Depends(require_auth)):
     """
     Endpoint to upload a resume file, process it through the NLP pipeline, 
     and save the extracted JSON to MongoDB Atlas.
@@ -437,8 +567,8 @@ async def parse_resume(user_id: str | None = Form(default=None), file: UploadFil
             os.remove(temp_file_path)
 
 
-@app.get("/api/user-skills/{user_id}")
-async def get_user_skills(user_id: str, _auth=Depends(require_auth)):
+@app.get("/api/user-skills/{user_id}", response_model=UserSkillsOut)
+def get_user_skills(user_id: str, _auth=Depends(require_auth)):
     """
     Fetches the skills extracted from the user's resume so the frontend
     can display them for test selection. Canonicalizes synonyms (e.g. DSA vs Data Structures)
@@ -458,11 +588,6 @@ async def get_user_skills(user_id: str, _auth=Depends(require_auth)):
     skills = user_doc.get("enrichment", {}).get("skills", {})
     raw_high = skills.get("high", [])
     raw_med = skills.get("medium", [])
-
-    try:
-        from extraction.skill_taxonomy import get_canonical_skill
-    except Exception:
-        get_canonical_skill = lambda s: ""
 
     def _canonicalize_list(s_list, seen_set):
         out = []
@@ -484,8 +609,8 @@ async def get_user_skills(user_id: str, _auth=Depends(require_auth)):
         "medium_confidence": med_clean
     }
 
-@app.post("/api/start-test")
-async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
+@app.post("/api/start-test", response_model=TestSessionOut)
+def start_test(request: StartTestRequestStrict, _auth=Depends(require_auth)):
     """
     Generates a 25-question dynamic test session based on the selected skills.
     If no skills are selected, it defaults to the user's top high-confidence skills.
@@ -502,6 +627,8 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
         # Attempt dynamic mock test generation from database
         try:
             db.command("ping")
+            if not db.questions_moderate.find_one({}, {"_id": 1}):
+                raise RuntimeError("Question bank empty")
             skills_to_test = [str(s).strip() for s in request.selected_skills if s and str(s).strip()]
             session_data = generate_test_session(db, uid, skills_to_test, time_limit_minutes=120, mode="mock")
             _mock_sessions[session_data["session_id"]] = session_data
@@ -553,21 +680,17 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
         skills_to_test = high_skills[:5]
 
     # Canonicalize and deduplicate selected skills to prevent synonym conflicts
-    try:
-        from extraction.skill_taxonomy import get_canonical_skill
-        seen_sk = set()
-        clean_skills = []
-        for s in (skills_to_test or []):
-            if not s or not isinstance(s, str):
-                continue
-            can = get_canonical_skill(s) or s.strip()
-            if can.lower() not in seen_sk:
-                seen_sk.add(can.lower())
-                clean_skills.append(can)
-        if clean_skills:
-            skills_to_test = clean_skills
-    except Exception:
-        pass
+    seen_sk = set()
+    clean_skills = []
+    for s in (skills_to_test or []):
+        if not s or not isinstance(s, str):
+            continue
+        can = get_canonical_skill(s) or s.strip()
+        if can.lower() not in seen_sk:
+            seen_sk.add(can.lower())
+            clean_skills.append(can)
+    if clean_skills:
+        skills_to_test = clean_skills
 
     try:
         # 2. Verify MongoDB read availability (works on Primary or Secondary) before generating session
@@ -615,8 +738,8 @@ async def start_test(request: StartTestRequest, _auth=Depends(require_auth)):
         _mock_sessions[live_fallback["session_id"]] = live_fallback
         return live_fallback["frontend_payload"]
 
-@app.post("/api/submit-test")
-async def submit_test(submission: AnswerSubmission, _auth=Depends(require_auth)):
+@app.post("/api/submit-test", response_model=SubmitTestResponseOut)
+def submit_test(submission: AnswerSubmissionStrict, _auth=Depends(require_auth)):
     """
     Receives user test answers, enforces the 120-minute session deadline,
     grades completed MCQ answers against secret keys, and persists submission records.
@@ -1168,7 +1291,7 @@ def _resolve_canonical_question(question_id: str, allow_mock_benchmarks: bool = 
 
 
 @app.post("/api/evaluate", response_model=EvaluateResponse)
-async def evaluate_submission(request: EvaluateRequest, _auth=Depends(require_auth)):
+def evaluate_submission(request: EvaluateRequest, _auth=Depends(require_auth)):
     """
     Evaluates candidate's Python code against canonical problem description and reference solution
     loaded server-side, saves submission to MongoDB, and returns the grade.
@@ -1215,7 +1338,7 @@ async def evaluate_submission(request: EvaluateRequest, _auth=Depends(require_au
 
 
 @app.post("/api/predict-domain", response_model=PredictDomainResponse)
-async def predict_domain_endpoint(request: PredictDomainRequest, _auth=Depends(require_auth)):
+def predict_domain_endpoint(request: PredictDomainRequestStrict, _auth=Depends(require_auth)):
     """
     Evaluates candidate resume skills and test performance to predict their primary job domain,
     class probabilities, and actionable career switch recommendations with skill gap analysis.
@@ -1245,30 +1368,36 @@ async def predict_domain_endpoint(request: PredictDomainRequest, _auth=Depends(r
 
 
 @app.post("/api/predict-salary", response_model=PredictSalaryResponse)
-async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(require_auth)):
+def predict_salary_endpoint(request: PredictSalaryRequestStrict, _auth=Depends(require_auth)):
     """
     Evaluates candidate resume skills and assessment performance to predict compensation
     (ranging from 3.0 LPA to 30.0 LPA, or Unemployed) with college tier detection and factors.
     """
     uid = _resolve_auth_user_id(_auth, request.user_id)
     try:
+        has_case_b_inputs = bool(
+            request.skills
+            or request.mcq_score is not None
+            or request.coding_score is not None
+            or request.overall_score is not None
+        )
+
+        # Case A: authenticated user without direct skills or scores -> resolve from MongoDB
+        if not has_case_b_inputs:
+            res = predict_salary_for_user(db, uid, experience_tier=request.experience_tier or "fresher")
+            res["user_id"] = uid
+            return PredictSalaryResponse(**res)
+
         resume_text = request.resume_text
         target_skills = list(request.skills) if request.skills else []
 
-        # If authenticated user has resume in DB, enrich resume_text / target_skills
-        if db is not None:
-            has_case_b_inputs = bool(
-                target_skills
-                or request.mcq_score is not None
-                or request.coding_score is not None
-                or request.overall_score is not None
-            )
+        # Case B: enrich missing resume_text / target_skills from DB resume if available
+        if db is not None and (not resume_text or not target_skills):
             user_doc = None
             try:
                 user_doc = db.resumes.find_one({"_id": uid})
             except Exception:
-                if not has_case_b_inputs:
-                    raise
+                user_doc = None
             if user_doc:
                 if not resume_text:
                     edu_text = user_doc.get("sections", {}).get("education", "")
@@ -1281,13 +1410,6 @@ async def predict_salary_endpoint(request: PredictSalaryRequest, _auth=Depends(r
                     med_skills = skills_obj.get("medium", [])
                     target_skills = list(dict.fromkeys(high_skills + med_skills))
 
-        # Case A: authenticated user without direct skills or scores -> resolve from MongoDB
-        if not target_skills and request.mcq_score is None and request.coding_score is None and request.overall_score is None:
-            res = predict_salary_for_user(db, uid)
-            res["user_id"] = uid
-            return PredictSalaryResponse(**res)
-
-        # Case B: Direct skills / test scores passed in payload (with DB resume enrichment)
         res = predict_salary(
             skills=target_skills,
             domain=request.domain,

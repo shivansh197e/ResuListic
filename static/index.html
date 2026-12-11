@@ -10,7 +10,7 @@
  <link rel="preconnect" href="https://fonts.googleapis.com" />
  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
- <style> :root{ --p-stone-50:#FFFFFF; --p-stone-100:#F5F4F0; --p-stone-200:#ECEAE4; --p-stone-300:#E2DFD7; --p-stone-400:#D4D0C7; --p-stone-600:#6E6B63; --p-zinc-400:#A1A1AA; --p-zinc-600:#52525B; --p-zinc-700:#3F3F46; --p-zinc-850:#222226; --p-zinc-900:#18181B; --p-orange-50:#FFF0E8; --p-orange-400:#FF6624; --p-orange-500:#FF4D00; --p-orange-700:#B83700; --p-orange-750:#B03400; --p-green-50:#E6F4EA; --p-green-200:#86EFAC; --p-green-400:#4ADE80; --p-green-800:#166534; --p-amber-50:#FEF7E0; --p-amber-200:#FDE047; --p-amber-400:#FACC15; --p-amber-800:#854D0E; --p-red-50:#FDECEC; --p-red-200:#FCA5A5; --p-red-400:#F87171; --p-red-700:#B91C1C; --p-blue-50:#E8F0FE; --p-blue-200:#93C5FD; --p-blue-400:#60A5FA; --p-blue-700:#1D4ED8; --p-font-mono:'JetBrains Mono','IBM Plex Mono','Fira Code',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; --p-font-sans:'IBM Plex Sans','Inter',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; --p-text-2xs:0.6875rem; --p-text-xs:0.75rem; --p-text-sm:0.875rem; --p-text-base:1rem; --p-text-lg:1.125rem; --p-text-xl:1.25rem; --p-text-2xl:1.5rem; --p-text-3xl:1.875rem; --p-text-4xl:2.25rem; --p-leading-none:1; --p-leading-tight:1.2; --p-leading-snug:1.35; --p-leading-normal:1.5; --p-leading-relaxed:1.6; --p-space-0:0; --p-space-1:0.25rem; --p-space-2:0.5rem; --p-space-3:0.75rem; --p-space-4:1rem; --p-space-5:1.25rem; --p-space-6:1.5rem; --p-space-8:2rem; --p-space-12:3rem; --p-radius-none:0px; --p-radius-xs:2px; --p-radius-sm:3px; --p-radius-md:4px; --p-border-1:1px; --p-border-2:2px; --p-shadow-none:none; --p-duration-snap:80ms; --p-duration-fast:140ms; --bg-canvas:var(--p-stone-200); --bg-panel:var(--p-stone-100); --bg-elevated:var(--p-stone-50); --bg-well:var(--p-stone-300); --bg-chassis-dark:var(--p-zinc-900); --bg-chassis-panel:var(--p-zinc-850); --fg-primary:var(--p-zinc-900); --fg-muted:var(--p-zinc-600); --fg-inverse:var(--p-stone-100); --fg-inverse-muted:var(--p-zinc-400); --fg-accent:var(--p-orange-750); --accent-signal:var(--p-orange-500); --accent-signal-hover:var(--p-orange-400); --accent-signal-fg:var(--p-zinc-900); --accent-signal-tint:var(--p-orange-50); --border-grid:var(--p-stone-400); --border-control:var(--p-stone-600); --border-strong:var(--p-zinc-900); --border-dark:var(--p-zinc-700); --status-pass-fg:var(--p-green-800); --status-pass-bg:var(--p-green-50); --status-pass-border:var(--p-green-200); --status-pass-dark-fg:var(--p-green-400); --status-warn-fg:var(--p-amber-800); --status-warn-bg:var(--p-amber-50); --status-warn-border:var(--p-amber-200); --status-warn-dark-fg:var(--p-amber-400); --status-fail-fg:var(--p-red-700); --status-fail-bg:var(--p-red-50); --status-fail-border:var(--p-red-200); --status-fail-dark-fg:var(--p-red-400); --status-info-fg:var(--p-blue-700); --status-info-bg:var(--p-blue-50); --status-info-border:var(--p-blue-200); --focus-ring-color:var(--p-zinc-900); --focus-ring-dark:var(--p-orange-500); --focus-ring-width:2px; --focus-ring-offset:2px; --font-display:var(--p-font-mono); --font-body:var(--p-font-sans); --font-code:var(--p-font-mono); --nav-bg:var(--bg-panel); --nav-border:var(--border-strong); --nav-height:3.5rem; --led-radius:var(--p-radius-none); --led-online-bg:var(--status-pass-fg); --led-demo-bg:var(--accent-signal); --stepper-bg:var(--bg-canvas); --stepper-item-bg:var(--bg-panel); --stepper-item-fg:var(--fg-muted); --stepper-item-border:var(--border-grid); --stepper-active-bg:var(--bg-chassis-dark); --stepper-active-fg:var(--fg-inverse); --stepper-active-num:var(--accent-signal); --stepper-done-bg:var(--status-pass-bg); --stepper-done-fg:var(--status-pass-fg); --stepper-done-border:var(--status-pass-fg); --stepper-radius:var(--p-radius-xs); --btn-radius:var(--p-radius-xs); --btn-font:var(--font-display); --btn-primary-bg:var(--accent-signal); --btn-primary-fg:var(--accent-signal-fg); --btn-primary-hover-bg:var(--accent-signal-hover); --btn-primary-active-bg:var(--bg-chassis-dark); --btn-primary-active-fg:var(--accent-signal); --btn-primary-border:var(--border-strong); --btn-secondary-bg:var(--bg-elevated); --btn-secondary-fg:var(--fg-primary); --btn-secondary-hover-bg:var(--bg-well); --btn-secondary-border:var(--border-strong); --btn-ghost-bg:transparent; --btn-ghost-fg:var(--fg-primary); --btn-ghost-hover-bg:var(--bg-well); --btn-ghost-border:var(--border-control); --btn-disabled-bg:var(--bg-well); --btn-disabled-fg:var(--fg-muted); --btn-disabled-border:var(--border-grid); --panel-bg:var(--bg-panel); --panel-elevated-bg:var(--bg-elevated); --panel-well-bg:var(--bg-well); --panel-border:var(--border-grid); --panel-border-strong:var(--border-strong); --panel-radius:var(--p-radius-md); --panel-padding:var(--p-space-5); --input-bg:var(--bg-elevated); --input-fg:var(--fg-primary); --input-placeholder:var(--fg-muted); --input-border:var(--border-control); --input-focus-border:var(--border-strong); --input-radius:var(--p-radius-xs); --dropzone-bg:var(--bg-panel); --dropzone-border:var(--border-control); --dropzone-active-bg:var(--accent-signal-tint); --dropzone-active-border:var(--accent-signal); --dropzone-radius:var(--p-radius-md); --tag-bg:var(--bg-elevated); --tag-fg:var(--fg-primary); --tag-border:var(--border-control); --tag-active-bg:var(--bg-chassis-dark); --tag-active-fg:var(--fg-inverse); --tag-active-accent:var(--accent-signal); --tag-radius:var(--p-radius-xs); --timer-bg:var(--bg-well); --timer-fg:var(--fg-primary); --timer-border:var(--border-strong); --timer-warn-bg:var(--status-warn-bg); --timer-warn-fg:var(--status-warn-fg); --timer-urgent-bg:var(--status-fail-bg); --timer-urgent-fg:var(--status-fail-fg); --key-bg:var(--bg-elevated); --key-fg:var(--fg-primary); --key-border:var(--border-control); --key-curr-bg:var(--accent-signal); --key-curr-fg:var(--accent-signal-fg); --key-curr-border:var(--border-strong); --key-done-bg:var(--bg-chassis-dark); --key-done-fg:var(--fg-inverse); --key-radius:var(--p-radius-xs); --editor-bg:var(--bg-chassis-dark); --editor-gutter-bg:var(--bg-chassis-panel); --editor-fg:var(--fg-inverse); --editor-gutter-fg:var(--fg-inverse-muted); --editor-accent:var(--accent-signal); --editor-border:var(--border-strong); --editor-radius:var(--p-radius-md); --fault-bg:var(--bg-chassis-dark); --fault-panel-bg:var(--bg-chassis-panel); --fault-fg:var(--fg-inverse); --fault-muted:var(--fg-inverse-muted); --fault-accent:var(--accent-signal); --fault-rule:var(--border-dark); --fault-radius:var(--p-radius-md); --meter-track-bg:var(--bg-well); --meter-fill-bg:var(--accent-signal); --meter-fill-pass:var(--status-pass-fg); --meter-fill-ink:var(--bg-chassis-dark); --meter-radius:var(--p-radius-none); --radar-grid-stroke:var(--border-grid); --radar-axis-stroke:var(--border-control); --radar-poly-stroke:var(--accent-signal); --radar-poly-fill:rgba(255,77,0,0.16); --radar-node-fill:var(--bg-chassis-dark); --dialog-bg:var(--bg-panel); --dialog-border:var(--border-strong); --dialog-backdrop:rgba(24,24,27,0.72); --dialog-radius:var(--p-radius-md); --toast-bg:var(--bg-chassis-dark); --toast-fg:var(--fg-inverse); --toast-border:var(--border-strong); --toast-radius:var(--p-radius-xs); }
+ <style> :root{ --p-stone-50:#FFFFFF; --p-stone-100:#F5F4F0; --p-stone-200:#ECEAE4; --p-stone-300:#E2DFD7; --p-stone-400:#D4D0C7; --p-stone-600:#6E6B63; --p-zinc-400:#A1A1AA; --p-zinc-600:#52525B; --p-zinc-700:#3F3F46; --p-zinc-850:#222226; --p-zinc-900:#18181B; --p-orange-50:#FFF0E8; --p-orange-400:#FF6624; --p-orange-500:#FF4D00; --p-orange-700:#B83700; --p-orange-750:#B03400; --p-green-50:#E6F4EA; --p-green-200:#86EFAC; --p-green-400:#4ADE80; --p-green-800:#166534; --p-amber-50:#FEF7E0; --p-amber-200:#FDE047; --p-amber-400:#FACC15; --p-amber-800:#854D0E; --p-red-50:#FDECEC; --p-red-200:#FCA5A5; --p-red-400:#F87171; --p-red-700:#B91C1C; --p-blue-50:#E8F0FE; --p-blue-200:#93C5FD; --p-blue-400:#60A5FA; --p-blue-700:#1D4ED8; --p-font-mono:'JetBrains Mono','IBM Plex Mono','Fira Code',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; --p-font-sans:'IBM Plex Sans','Inter',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; --p-text-2xs:0.6875rem; --p-text-xs:0.75rem; --p-text-sm:0.875rem; --p-text-base:1rem; --p-text-lg:1.125rem; --p-text-xl:1.25rem; --p-text-2xl:1.5rem; --p-text-3xl:1.875rem; --p-text-4xl:2.25rem; --p-leading-none:1; --p-leading-tight:1.2; --p-leading-snug:1.35; --p-leading-normal:1.5; --p-leading-relaxed:1.6; --p-space-0:0; --p-space-1:0.25rem; --p-space-2:0.5rem; --p-space-3:0.75rem; --p-space-4:1rem; --p-space-5:1.25rem; --p-space-6:1.5rem; --p-space-8:2rem; --p-space-12:3rem; --p-radius-none:0px; --p-radius-xs:2px; --p-radius-sm:3px; --p-radius-md:4px; --p-border-1:1px; --p-border-2:2px; --p-shadow-none:none; --p-duration-snap:80ms; --p-duration-fast:140ms; --bg-canvas:var(--p-stone-200); --bg-panel:var(--p-stone-100); --bg-elevated:var(--p-stone-50); --bg-well:var(--p-stone-300); --bg-chassis-dark:var(--p-zinc-900); --bg-chassis-panel:var(--p-zinc-850); --fg-primary:var(--p-zinc-900); --fg-muted:var(--p-zinc-600); --fg-inverse:var(--p-stone-100); --fg-inverse-muted:var(--p-zinc-400); --fg-accent:var(--p-orange-750); --accent-signal:var(--p-orange-500); --accent-signal-hover:var(--p-orange-400); --accent-signal-fg:var(--p-zinc-900); --accent-signal-tint:var(--p-orange-50); --border-grid:var(--p-stone-400); --border-control:var(--p-stone-600); --border-strong:var(--p-zinc-900); --border-dark:var(--p-zinc-700); --status-pass-fg:var(--p-green-800); --status-pass-bg:var(--p-green-50); --status-pass-border:var(--p-green-200); --status-pass-dark-fg:var(--p-green-400); --status-warn-fg:var(--p-amber-800); --status-warn-bg:var(--p-amber-50); --status-warn-border:var(--p-amber-200); --status-warn-dark-fg:var(--p-amber-400); --status-fail-fg:var(--p-red-700); --status-fail-bg:var(--p-red-50); --status-fail-border:var(--p-red-200); --status-fail-dark-fg:var(--p-red-400); --status-info-fg:var(--p-blue-700); --status-info-bg:var(--p-blue-50); --status-info-border:var(--p-blue-200); --focus-ring-color:var(--p-zinc-900); --focus-ring-dark:var(--p-orange-500); --focus-ring-width:2px; --focus-ring-offset:2px; --font-display:var(--p-font-mono); --font-body:var(--p-font-sans); --font-code:var(--p-font-mono); --nav-bg:var(--bg-panel); --nav-border:var(--border-strong); --nav-height:3.5rem; --led-radius:var(--p-radius-none); --led-online-bg:var(--status-pass-fg); --led-demo-bg:var(--accent-signal); --stepper-bg:var(--bg-canvas); --stepper-item-bg:var(--bg-panel); --stepper-item-fg:var(--fg-muted); --stepper-item-border:var(--border-grid); --stepper-active-bg:var(--bg-chassis-dark); --stepper-active-fg:var(--fg-inverse); --stepper-active-num:var(--accent-signal); --stepper-done-bg:var(--status-pass-bg); --stepper-done-fg:var(--status-pass-fg); --stepper-done-border:var(--status-pass-fg); --stepper-radius:var(--p-radius-xs); --btn-radius:var(--p-radius-xs); --btn-font:var(--font-display); --btn-primary-bg:var(--accent-signal); --btn-primary-fg:var(--accent-signal-fg); --btn-primary-hover-bg:var(--accent-signal-hover); --btn-primary-active-bg:var(--bg-chassis-dark); --btn-primary-active-fg:var(--accent-signal); --btn-primary-border:var(--border-strong); --btn-secondary-bg:var(--bg-elevated); --btn-secondary-fg:var(--fg-primary); --btn-secondary-hover-bg:var(--bg-well); --btn-secondary-border:var(--border-strong); --btn-ghost-bg:transparent; --btn-ghost-fg:var(--fg-primary); --btn-ghost-hover-bg:var(--bg-well); --btn-ghost-border:var(--border-control); --btn-disabled-bg:var(--bg-well); --btn-disabled-fg:var(--fg-muted); --btn-disabled-border:var(--border-grid); --panel-bg:var(--bg-panel); --panel-elevated-bg:var(--bg-elevated); --panel-well-bg:var(--bg-well); --panel-border:var(--border-grid); --panel-border-strong:var(--border-strong); --panel-radius:var(--p-radius-md); --panel-padding:var(--p-space-5); --input-bg:var(--bg-elevated); --input-fg:var(--fg-primary); --input-placeholder:var(--fg-muted); --input-border:var(--border-control); --input-focus-border:var(--border-strong); --input-radius:var(--p-radius-xs); --dropzone-bg:var(--bg-panel); --dropzone-border:var(--border-control); --dropzone-active-bg:var(--accent-signal-tint); --dropzone-active-border:var(--accent-signal); --dropzone-radius:var(--p-radius-md); --tag-bg:var(--bg-elevated); --tag-fg:var(--fg-primary); --tag-border:var(--border-control); --tag-active-bg:var(--bg-chassis-dark); --tag-active-fg:var(--fg-inverse); --tag-active-accent:var(--accent-signal); --tag-radius:var(--p-radius-xs); --timer-bg:var(--bg-well); --timer-fg:var(--fg-primary); --timer-border:var(--border-strong); --timer-warn-bg:var(--status-warn-bg); --timer-warn-fg:var(--status-warn-fg); --timer-urgent-bg:var(--status-fail-bg); --timer-urgent-fg:var(--status-fail-fg); --key-bg:var(--bg-elevated); --key-fg:var(--fg-primary); --key-border:var(--border-control); --key-curr-bg:var(--accent-signal); --key-curr-fg:var(--accent-signal-fg); --key-curr-border:var(--border-strong); --key-done-bg:var(--bg-chassis-dark); --key-done-fg:var(--fg-inverse); --key-radius:var(--p-radius-xs); --editor-bg:var(--bg-chassis-dark); --editor-gutter-bg:var(--bg-chassis-panel); --editor-fg:var(--fg-inverse); --editor-gutter-fg:var(--fg-inverse-muted); --editor-accent:var(--accent-signal); --editor-border:var(--border-strong); --editor-radius:var(--p-radius-md); --fault-bg:var(--bg-chassis-dark); --fault-panel-bg:var(--bg-chassis-panel); --fault-fg:var(--fg-inverse); --fault-muted:var(--fg-inverse-muted); --fault-accent:var(--accent-signal); --fault-rule:var(--border-dark); --fault-radius:var(--p-radius-md); --meter-track-bg:var(--bg-well); --meter-fill-bg:var(--accent-signal); --meter-fill-pass:var(--status-pass-fg); --meter-fill-ink:var(--bg-chassis-dark); --meter-radius:var(--p-radius-none); --radar-grid-stroke:var(--border-grid); --radar-axis-stroke:var(--border-control); --radar-poly-stroke:var(--accent-signal); --radar-poly-fill:rgba(255,77,0,0.16); --radar-node-fill:var(--bg-chassis-dark); --dialog-bg:var(--bg-panel); --dialog-border:var(--border-strong); --dialog-backdrop:rgba(24,24,27,0.72); --dialog-radius:var(--p-radius-md); --toast-bg:var(--bg-chassis-dark); --toast-fg:var(--fg-inverse); --toast-border:var(--border-strong); --toast-radius:var(--p-radius-xs); --nav-h:var(--nav-height); --step-h:60px; --hud-h:58px; }
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--bg-canvas);color:var(--fg-primary);font:400 14px/1.5 var(--font-body)}
 h1,h2,h3{margin:0;font-family:var(--font-display);line-height:1.2}
@@ -95,7 +95,7 @@ h3{font-size:.95rem}
 .dark .led-warn{background:var(--status-warn-dark-fg)}
 .led-fail{background:var(--status-fail-fg)}
 .demo-bar{border-bottom:1px solid var(--border-strong);padding:8px 0}
-.stepper{position:sticky;top:var(--nav-height);z-index:30;background:var(--stepper-bg);border-bottom:1px solid var(--stepper-item-border);padding:8px 0}
+.stepper{position:sticky;top:var(--nav-h,var(--nav-height));z-index:30;background:var(--stepper-bg);border-bottom:1px solid var(--stepper-item-border);padding:8px 0}
 .step-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .step-btn{ min-width:0;padding:6px 8px;background:var(--stepper-item-bg);color:var(--stepper-item-fg); border:1px solid var(--stepper-item-border);border-radius:var(--stepper-radius);text-align:left;cursor:default; }
 .step-btn.curr{background:var(--stepper-active-bg);color:var(--stepper-active-fg)}
@@ -135,6 +135,8 @@ h3{font-size:.95rem}
 .t-info{background:var(--status-info-bg);color:var(--status-info-fg);border-color:var(--status-info-border)}
 .t-acc{color:var(--fg-accent);border-color:var(--fg-accent)}
 .t-fault{background:var(--fault-panel-bg);color:var(--status-fail-dark-fg);border-color:var(--status-fail-dark-fg)}
+.t-act{background:var(--tag-active-bg);color:var(--tag-active-fg);border-color:var(--border-strong)}
+.err-b{margin:4px 0 0;padding:8px 12px;background:var(--status-fail-bg);color:var(--status-fail-fg);border:1px solid var(--status-fail-border);border-radius:var(--p-radius-xs);font-size:12px;font-weight:500}
 .search-wrap{position:relative;flex:1;min-width:0}
 .search-wrap .inp{padding-left:34px}
 .search-ico{position:absolute;left:10px;top:14px;color:var(--fg-muted);pointer-events:none}
@@ -146,7 +148,7 @@ h3{font-size:.95rem}
 .mode-btn,.m-tab{display:flex;text-align:left}
 .mode-btn{align-items:flex-start;gap:2px}
 .mode-btn[aria-checked="true"],.m-tab[aria-selected="true"]{border-left:4px solid var(--tag-active-accent)}
-.hud{position:sticky;top:116px;z-index:25;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.hud{position:sticky;top:calc(var(--nav-h,var(--nav-height)) + var(--step-h,60px) + 4px);z-index:25;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
 .tmr{padding:5px 10px;background:var(--timer-bg);color:var(--timer-fg);border:1px solid var(--timer-border);font-weight:700}
 .tmr svg,#te-score-gauge{transform:rotate(-90deg)}
 .tmr svg circle.ring{stroke:currentColor}
@@ -229,7 +231,7 @@ dialog.dlg main{overflow-y:auto;flex:1}
 }
 @media (min-width:1024px){ .q-lay{grid-template-columns:280px minmax(0,1fr)}
 .c-lay{grid-template-columns:270px minmax(0,1fr)}
-.q-side{display:block;position:sticky;top:180px;padding:14px}
+.q-side{display:block;position:sticky;top:calc(var(--nav-h,var(--nav-height)) + var(--step-h,60px) + var(--hud-h,58px) + 12px);padding:14px}
 .scrub-w{display:none}
 .m-tabs{grid-template-columns:1fr}
 }
@@ -416,7 +418,13 @@ const gradeOffline = (sid, ans) => {
   answer_review: review
  };
 };
-const getCookie = (n) => document.cookie.split('; ').find((c) => c.startsWith(n + '='))?.split('=')[1] || '';
+const getCookie = (n) => (document.cookie.split('; ').find((c) => c.startsWith(n + '=')) || '').slice(n.length + 1);
+const fmtDetail = (d0, status) => {
+ if (typeof d0 === 'string') return d0 || `HTTP ${status}`;
+ if (Array.isArray(d0)) return d0.map((x) => (x && typeof x === 'object' ? `${Array.isArray(x.loc) && x.loc.length > 1 ? x.loc.slice(1).join('.') + ': ' : ''}${x.msg || JSON.stringify(x)}` : String(x))).filter(Boolean).join('; ') || `HTTP ${status}`;
+ if (d0 && typeof d0 === 'object') return d0.msg || d0.message || d0.detail || JSON.stringify(d0);
+ return `HTTP ${status}`;
+};
 const api = {
  baseURL: window.location.protocol === 'file:' ? 'http://localhost:8000' : '',
  async req(path, opts = {}, ms = 10000) {
@@ -430,6 +438,11 @@ const api = {
    const res = await fetch(`${this.baseURL}${path}`, { ...opts, headers, credentials: 'same-origin', signal: ctrl.signal }), txt = await res.text();
    let data = null;
    try { data = txt ? JSON.parse(txt) : null; } catch (_) { data = { detail: txt }; }
+   const srvTime = (data && typeof data === 'object' && data.server_time) || res.headers?.get?.('Date');
+   if (srvTime) {
+    const parsedMs = Date.parse(srvTime);
+    if (Number.isFinite(parsedMs)) S.clockOffsetMs = parsedMs - Date.now();
+   }
    if (res.status === 401 && !path.startsWith('/api/auth/')) {
     stopTimer();
     resetSessionState();
@@ -437,7 +450,7 @@ const api = {
     renderStepper();
     renderStage();
    }
-   if (!res.ok) throw new ApiHttpError(res.status, data?.detail || data?.message || `HTTP ${res.status}`);
+   if (!res.ok) throw new ApiHttpError(res.status, fmtDetail(data?.detail ?? data?.message, res.status));
    return data;
   } finally { clearTimeout(tid); }
  },
@@ -471,40 +484,8 @@ const api = {
   const ans = Array.isArray(answers) ? answers : [];
   return this.post('/api/submit-test', { session_id: sid, user_id: uid, answers: ans, auto_submitted: Boolean(auto_submitted) }, 20000);
  },
- async predictDomain(p) {
-  try { return await this.post('/api/predict-domain', p, 10000); }
-  catch (_) {
-   setDemoMode(true, 'Local domain match.');
-   return {
-    primary_domain: 'Frontend Web Development', confidence: 0.88, overall_test_score: 94,
-    domain_probabilities: { 'Frontend Web Development': 0.88, 'Backend Web Development': 0.65, 'Cloud & DevOps': 0.42 },
-    switch_domains: [
-     { domain: 'Backend Web Development', confidence: 0.65, feasibility: 'High',
-      overlap_skills: ['Python', 'FastAPI', 'APIs'], missing_skills: ['PostgreSQL', 'Docker', 'Redis'] },
-     { domain: 'Cloud & DevOps', confidence: 0.42, feasibility: 'Moderate',
-      overlap_skills: ['Docker', 'CI/CD'], missing_skills: ['Kubernetes', 'AWS', 'Terraform'] }
-    ]
-   };
-  }
- },
- async predictSalary(p) {
-  try { return await this.post('/api/predict-salary', p, 10000); }
-  catch (_) {
-   const { overall_score, mcq_score = 50, coding_score = 50, experience_tier = 'fresher', domain } = p || {};
-   const ov = overall_score ?? mr(0.4 * mcq_score + 0.6 * coding_score), u = ov < 10;
-   const m = experience_tier === 'senior' ? 1.6 : (experience_tier === 'mid' ? 1.25 : 1.0);
-   const lpa = u ? 0 : rnd((ov <= 55 ? 4.2 + (ov / 55) * 4.2 : 18.5) * m, 100);
-   return {
-    predicted_lpa: lpa, is_unemployed: u, status: u ? 'Unemployed' : 'Placed',
-    salary_range: u ? { min_lpa: 0, max_lpa: 2.5 } : { min_lpa: rnd(lpa * 0.85, 100), max_lpa: rnd(lpa * 1.18, 100) },
-    compensation_tier: u ? 'Below Threshold (< 3.0 LPA)' : (lpa >= 14 ? 'Tier-1 Product (14+ LPA)' : 'Entry / Mid Market (4 - 13 LPA)'),
-    domain: domain || 'Frontend Web Development', overall_test_score: ov,
-    domain_baseline_lpa: u ? 6.5 : 7.5, college_tier: 'Standard Tier-3',
-    factors: u ? [{ factor: `Score (${ov}/100) < 10%`, impact: 'Re-skill' }]
-     : [{ factor: `Score (${ov}/100)`, impact: ov >= 60 ? '+5.5 LPA' : 'Capped' }, { factor: `Tier (${experience_tier})`, impact: `${m}x` }]
-   };
-  }
- }
+ predictDomain: (p) => api.post('/api/predict-domain', p, 10000),
+ predictSalary: (p) => api.post('/api/predict-salary', p, 10000)
 };
 const mkUid = () => 'user_' + Math.random().toString(36).slice(2, 8);
 const ACTIVE_SID_KEY = 'resulistic_active_session';
@@ -514,10 +495,12 @@ const initState = (keep = {}) => ({
  highSkills: [], mediumSkills: [], selectedSkills: new Set(), skillSearch: '', assessmentMode: 'live',
  session: null, questions: [], currentIndex: 0, answers: {}, codeAnswers: {}, evalResults: {}, evaluating: false,
  isSubmitting: false, errorState: null, timeLeft: 7200, totalDurationSec: 7200, expiresAtMs: 0, quizResults: null,
- activeModule: 'performance', reviewFilter: 'all', experienceTier: 'fresher', domainData: null, salaryData: null, toast: null
+ activeModule: 'performance', reviewFilter: 'all', experienceTier: 'fresher', domainData: null, salaryData: null, toast: null,
+ clockOffsetMs: keep.clockOffsetMs || 0, mktOpt: false, authPass: '', suPass: '', predictionError: '', salaryError: ''
 });
 const S = initState();
-let timerRef = null, toastTimer = null, saveTimer = null, fallbackTimer = null;
+let timerRef = null, pingRef = null, toastTimer = null, saveTimer = null, fallbackTimer = null;
+const serverNowMs = () => Date.now() + (S.clockOffsetMs || 0);
 const showToast = (msg, type = 'info') => {
  S.toast = { msg, type };
  clearTimeout(toastTimer);
@@ -566,7 +549,7 @@ const restoreActiveSession = () => {
   if (!p || !p.session?.questions?.length || (p.savedAt && Date.now() - p.savedAt > 86400000)) return false;
   if (p.userId !== authedUid) return false;
   const expMs = p.session?.expires_at ? new Date(p.session.expires_at).getTime() : 0;
-  if (expMs && Date.now() >= expMs) { purgeAssessment(sid); return false; }
+  if (expMs && serverNowMs() >= expMs) { purgeAssessment(sid); return false; }
   S.userId = authedUid; S.assessmentMode = p.assessmentMode || S.assessmentMode;
   S.session = p.session; S.questions = p.session.questions;
   applySaved(p, S.questions.length); S.currentStep = 3;
@@ -577,7 +560,7 @@ const resetSessionState = () => {
  stopTimer();
  clearTimeout(saveTimer); saveTimer = null;
  clearTimeout(fallbackTimer); fallbackTimer = null;
- Object.assign(S, initState({ isDemoMode: S.isDemoMode, demoReason: S.demoReason }));
+ Object.assign(S, initState({ isDemoMode: S.isDemoMode, demoReason: S.demoReason, clockOffsetMs: S.clockOffsetMs }));
  S.authUser = null; S.authMode = 'signin'; S.otpStep = 1; S.suStep = 1;
 };
 const purgeAssessment = (sid) => {
@@ -587,9 +570,8 @@ const purgeAssessment = (sid) => {
  } catch (_) {}
 };
 const stopTimer = () => {
- if (!timerRef) return;
- clearInterval(timerRef);
- timerRef = null;
+ if (timerRef) { clearInterval(timerRef); timerRef = null; }
+ if (pingRef) { clearInterval(pingRef); pingRef = null; }
 };
 const updateTimerDOM = () => {
  const r = $('timer-readout'), ring = $('timer-ring'), pill = $('timer-pill');
@@ -601,14 +583,27 @@ const startTimer = () => {
  stopTimer();
  const s = S.session || {}, exp = s.expires_at ? new Date(s.expires_at).getTime() : 0;
  const tot = Number(s.duration_seconds || (Number(s.time_limit_minutes || 120) * 60) || 7200);
- S.totalDurationSec = tot; S.expiresAtMs = exp > 0 ? exp : Date.now() + tot * 1000;
+ S.totalDurationSec = tot; S.expiresAtMs = exp > 0 ? exp : serverNowMs() + tot * 1000;
  const tick = () => {
-  S.timeLeft = Math.max(0, Math.ceil((S.expiresAtMs - Date.now()) / 1000));
+  S.timeLeft = Math.max(0, Math.ceil((S.expiresAtMs - serverNowMs()) / 1000));
   updateTimerDOM();
   if (S.timeLeft <= 0) { stopTimer(); handleSubmitQuiz(true); }
  };
  tick();
- if (S.timeLeft > 0) timerRef = setInterval(tick, 1000);
+ if (S.timeLeft > 0) {
+  timerRef = setInterval(tick, 1000);
+  pingRef = setInterval(() => { api.authPing?.().catch(() => {}); }, 600000);
+ }
+};
+const syncStickyOffsets = () => {
+ const r = document.documentElement.style;
+ const nh = $('app-header')?.offsetHeight;
+ const st = $('app-stepper');
+ const sh = st && st.style.display !== 'none' ? st.offsetHeight : 0;
+ const hh = document.querySelector('.hud')?.offsetHeight || 0;
+ if (nh) r.setProperty('--nav-h', `${nh}px`);
+ r.setProperty('--step-h', `${sh}px`);
+ if (hh) r.setProperty('--hud-h', `${hh}px`);
 };
 const stageHdr = (sl, t, ic, rt) => `<div class="bet bb"><div class="row">${d('ico-box', ic)}<div>${lbl(sl)}<h1>${t}</h1></div></div>${d('row', rt)}</div>`;
 const renderShell = () => {
@@ -629,6 +624,7 @@ ${S.isDemoMode ? 'DEMO // OFFLINE' : 'ONLINE // FASTAPI'}</span>${u ? `${bSec('l
  html('demo-banner-slot', (S.isDemoMode && !S.demoDismissed)
   ? d('demo-bar', d('wrap bet', `<span><strong>DEMO FALLBACK:</strong> ${esc(S.demoReason || 'Offline mode.')}</span>`
    + btn('b-gho b-sm', 'dd', I.close(13), 'aria-label="Dismiss"'))) : '');
+ syncStickyOffsets();
 };
 const renderStepper = () => {
  const steps = [
@@ -643,6 +639,7 @@ const renderStepper = () => {
    `<span class="step-n">${done ? I.check(12) : `0${n}`}</span><span class="step-t"><span class="step-l s-full">${full}</span>
 <span class="step-l s-short">${sh}</span><span class="step-s">${sub}</span></span>`);
  }).join(''))));
+ syncStickyOffsets();
 };
 const renderToast = () => {
  if (!S.toast) { html('toast-slot', ''); return; }
@@ -660,14 +657,16 @@ const goToStep = (step) => {
 const renderLoginGateway = () => window.ResuAuth?.renderLoginGateway({ S, sm, stageHdr, tag, d, esc, lbl, btn, bSec, I });
 const renderStage = () => {
  const st = $('app-stepper');
- if (!S.authUser) { if (st) st.style.display = 'none'; renderLoginGateway(); return; }
+ if (!S.authUser) { if (st) st.style.display = 'none'; syncStickyOffsets(); renderLoginGateway(); return; }
  if (st) st.style.display = '';
+ syncStickyOffsets();
  [0, renderStage1, renderStage2, renderStage3, renderStage4][S.currentStep]?.();
 };
 const renderProfilePreview = () => {
  if (!S.resumeData) return '';
  const rd = S.resumeData, p = rd.profile || {}, c = rd.contact || {}, sk = rd.enrichment?.skills || {};
- const contacts = [...(c.emails || []), ...(c.phones || []), ...(c.links || [])].slice(0, 4);
+ const rawLinks = Array.isArray(c.links) ? c.links : (c.links && typeof c.links === 'object' ? Object.values(c.links).flat() : []);
+ const contacts = [...(c.emails || []), ...(c.phones || []), ...rawLinks].filter(Boolean).slice(0, 4);
  return crd(bet(`<div>${lbl('Parsed Profile')}<h3>${esc(p.name || 'Candidate')}</h3>${p.headline ? d('mu', esc(p.headline)) : ''}</div>`,
   tag(`${(sk.high || []).length} High / ${(sk.medium || []).length} Med`, 't-pass'))
   + (contacts.length ? d('row', contacts.map((x) => eTag(x)).join('')) : '')
@@ -877,7 +876,7 @@ ${d('bet m led-row', legs)}
 ${trk('Track 1: Screening MCQs', `Q1-Q${Math.min(20, qs.length)}`, qs.slice(0, 20), 0)}
 ${trk('Track 2: Moderate Coding', 'Q21-Q23', qs.slice(20, 23), 20)}
 ${trk('Track 3: Hard Algo & System', 'Q24-Q25', qs.slice(23), 23, true)}</aside><section id="question-pane" class="pnl stk"></section>`));
- updateTimerDOM(); patchQPane();
+ updateTimerDOM(); patchQPane(); syncStickyOffsets();
 };
 const patchPalettes = () => {
  html('mobile-answered-count', `<strong>${ansCount()}/${qLen()} Answered</strong>`);
@@ -913,7 +912,15 @@ const patchQPane = () => {
     `id="btn-run-judge" ${S.evaluating ? 'disabled' : ''}`) + lbl('AST check'))
    + `<div id="eval-result-slot">${evalHtml(S.evalResults[i], subj)}</div>`);
  }
- const fmtQ = (s) => (`<h2>${esc(s || '').replace(/```(\w*)\s*([\s\S]*?)```/g, (_, l, c) => `</h2>${l ? lbl(l.toUpperCase()) : ''}<pre class="code-blk"><code>${c.trim().replace(/;\s*(?=\S)/g, ';\n')}</code></pre><h2>`).replace(/`([^`]+)`/g, '<code>$1</code>')}</h2>`).replace(/<h2>\s*<\/h2>/g, '');
+ const fmtQ = (s) => String(s || '').split(/(```[\w]*\s*[\s\S]*?```)/g).map((part) => {
+  const m = part.match(/^```(\w*)\s*([\s\S]*?)```$/);
+  if (m) {
+   const [, l, c] = m;
+   return `${l ? lbl(esc(l.toUpperCase())) : ''}<pre class="code-blk"><code>${esc(c.trim())}</code></pre>`;
+  }
+  const inline = esc(part).replace(/`([^`]+)`/g, '<code>$1</code>').trim();
+  return inline ? `<h2>${inline}</h2>` : '';
+ }).join('');
  html('question-pane', d('stk', `${eTag(badge)}${fmtQ(q.title || q.question || '')}${q.description ? safeHtml(q.description) : ''}`) + body
   + d('bet bt', btn('b-sec', 'pq', `${I.IconChevronLeft(14)}Previous Question`, i === 0 ? 'disabled' : '')
    + (i === total - 1 ? btn('b-pri', 'sq', `${I.rocket(14)}Submit Assessment${I.check(14)}`, S.isSubmitting ? 'disabled' : '')
@@ -921,6 +928,7 @@ const patchQPane = () => {
  patchPalettes();
 };
 const handleRunJudge = async () => {
+ if (S.evaluating) return;
  const i = S.currentIndex, code = S.codeAnswers[i] || '', q = S.questions[i] || {}, subj = isSubjective(q);
  if (!code.trim()) {
   S.evalResults[i] = { score: 0, feedback: 'Input code first.' };
@@ -930,17 +938,15 @@ const handleRunJudge = async () => {
  }
  S.evaluating = true;
  const b = $('btn-run-judge');
- const jBtn = (dis, txt) => {
-  if (b) { b.disabled = dis; b.innerHTML = I.bolt(14) + txt; }
- };
- jBtn(true, 'Evaluating...');
+ if (b) { b.disabled = true; b.innerHTML = I.bolt(14) + 'Evaluating...'; }
  const isMock = S.assessmentMode === 'mock' || S.session?.mode === 'mock' || S.session?.session_id === 'SESSION_ALPHA_099';
  try { S.evalResults[i] = await api.evaluateCode(S.userId, q.question_id || q.id || `q_${i + 1}`, code, q.description || q.title || q.question || '', isMock); }
  catch (err) { S.evalResults[i] = { score: 0, feedback: err.detail || 'Failed.' }; }
  finally {
   S.evaluating = false;
-  jBtn(false, 'Run & AI Judge');
-  html('eval-result-slot', evalHtml(S.evalResults[i], subj));
+  const curBtn = $('btn-run-judge');
+  if (curBtn) { curBtn.disabled = false; curBtn.innerHTML = I.bolt(14) + 'Run & AI Judge'; }
+  if (S.currentIndex === i) html('eval-result-slot', evalHtml(S.evalResults[i], subj));
   saveAssessment();
  }
 };
@@ -958,6 +964,10 @@ const handleSubmitQuiz = async (isAuto = false) => {
  } catch (err) {
   if (err instanceof ApiHttpError && err.status === 409) {
    purgeAssessment(sid);
+   if (!S.quizResults) {
+    showErrorPage(err, 'Already Submitted', 'This assessment has already been submitted.');
+    return;
+   }
    msg = 'Already submitted.'; kind = 'warning';
   } else if (err.status === 401) {
    stopTimer(); resetSessionState(); patchHeader(); renderStepper(); renderStage(); showToast('Session expired.', 'warning'); return;
@@ -969,25 +979,26 @@ const handleSubmitQuiz = async (isAuto = false) => {
  showToast(msg, kind); goToStep(4);
 };
 const getStage4Metrics = () => {
- const results = S.quizResults || {
-  score_percentage: 94, correct_answers: 5, total_questions: 5, grade: 'S+',
-  skill_breakdown: [{ skill: 'React Ecosystem & Hooks', score: 96 }, { skill: 'Data Structures & Algorithms', score: 92 }, { skill: 'FastAPI Backend Architecture', score: 94 }],
-  answer_review: BENCHMARK_25_REVIEW
- };
+ const results = S.quizResults;
  if (results && !results.skill_breakdown) throw new Error('Adversarial Invariant: results must contain skill_breakdown.');
- const DEF = { score: 94, grade: 'S+', correct: 5, total: 5, feedback: 'Exceptional mastery demonstrated' };
- const hasS = results.score !== undefined || results.score_percentage !== undefined;
- const score = Number(results.score ?? results.score_percentage ?? DEF.score);
- const pct = (r, d0) => (hasS ? mr(score * r) : d0);
- const grade = results.grade || (hasS ? calcGrade(score) : DEF.grade);
- const feedback = results.feedback
-  || (hasS ? (score >= 90 ? DEF.feedback : (score >= 75 ? 'Proficient performance' : (score >= 50 ? 'Core competencies met' : 'Retake recommended'))) : DEF.feedback);
+ const r = results || {};
+ const score = Number(r.score ?? r.score_percentage ?? 0);
+ const grade = r.grade || calcGrade(score);
+ const feedback = r.feedback
+  || (score >= 90 ? 'Strong mastery demonstrated' : (score >= 75 ? 'Proficient performance' : (score >= 50 ? 'Core competencies met' : 'Retake recommended')));
  return {
-  score, mcqMarks: results.mcq_marks ?? pct(0.2, 19), moderateMarks: results.moderate_marks ?? pct(0.3, 28),
-  hardMarks: results.hard_marks ?? pct(0.5, 47), mcqScore: results.mcq_score ?? score, codingScore: results.coding_score ?? score,
-  grade, correct: results.correct_answers ?? (hasS ? (results.correct ?? 0) : DEF.correct),
-  total: results.total_questions ?? (hasS ? (results.total ?? 25) : DEF.total),
-  breakdown: results.skill_breakdown, answerReview: results.answer_review?.length ? results.answer_review : BENCHMARK_25_REVIEW, feedback
+  score,
+  mcqMarks: Number(r.mcq_marks ?? 0),
+  moderateMarks: Number(r.moderate_marks ?? 0),
+  hardMarks: Number(r.hard_marks ?? 0),
+  mcqScore: Number(r.mcq_score ?? score),
+  codingScore: Number(r.coding_score ?? score),
+  grade,
+  correct: Number(r.correct_answers ?? r.correct ?? 0),
+  total: Number(r.total_questions ?? r.total ?? 0),
+  breakdown: Array.isArray(r.skill_breakdown) ? r.skill_breakdown : [],
+  answerReview: Array.isArray(r.answer_review) ? r.answer_review : [],
+  feedback
  };
 };
 const renderRadarSvg = (bd, sz = 180) => {
@@ -1042,6 +1053,10 @@ const fetchSalary = (m) => api.predictSalary({
  overall_score: m.score, experience_tier: S.experienceTier
 });
 const renderStage4 = () => {
+ if (!S.quizResults) {
+  showErrorPage({ status: 400, message: 'No assessment results available.' }, 'Assessment Results Unavailable', 'Submit an assessment before viewing results.');
+  return;
+ }
  const m = getStage4Metrics();
  const tabs = [
   ['performance', 'Test Performance', '100M', 'chart'], ['domain', 'Domain Prediction', 'Fit', 'shield'],
@@ -1057,11 +1072,20 @@ const renderStage4 = () => {
  patchStage4Module(m); loadPredictions(m);
 };
 const loadPredictions = async (m) => {
+ S.predictionError = ''; S.salaryError = ''; S.domainData = null; S.salaryData = null;
  try {
   S.domainData = await api.predictDomain(predBase(m));
-  S.salaryData = await fetchSalary(m);
+ } catch (e) {
+  S.predictionError = e?.detail || e?.message || 'Domain prediction unavailable.';
   if (S.currentStep === 4) patchStage4Module(m);
- } catch (e) { console.error('Prediction error:', e); }
+  return;
+ }
+ try {
+  S.salaryData = await fetchSalary(m);
+ } catch (e) {
+  S.salaryError = e?.detail || e?.message || 'Salary prediction unavailable.';
+ }
+ if (S.currentStep === 4) patchStage4Module(m);
 };
 const patchStage4Module = (m = getStage4Metrics()) => {
  $$('.m-tab[data-mod]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mod === S.activeModule)));
@@ -1089,24 +1113,28 @@ ${gc('track-bg')}${gc('fill-bg', ` stroke-dasharray="314.16" stroke-dashoffset="
   patchReviewList(answerReview);
  } else if (S.activeModule === 'domain') {
   const dom = S.domainData;
-  s4(!dom ? d('pnl m', 'Classifying...') : pnl(
+  s4(!dom ? pnl(S.predictionError ? d('alrt t-fail', `${I.alert(16)}<span>${esc(S.predictionError)}</span>`) : d('m', 'Classifying...')) : pnl(
    d('dom-hero dark bet', `<div>${lbl('Primary Domain', 'mu')}<h2 class="acc">${esc(dom.primary_domain)}</h2></div>
 <div class="tr">${lbl('Confidence', 'mu')}<div class="m k1">${Math.round((dom.confidence || 0) * 100)}%</div></div>`)
    + d('stk', lbl('Domain Probabilities') + Object.entries(dom.domain_probabilities || {}).map(([k, p]) => barRow(k, mr(Number(p) * 100), true)).join(''))));
  } else if (S.activeModule === 'career') {
   const sw = S.domainData?.switch_domains || [], skT = (a, c) => (a || []).map((s) => eTag(s, c)).join('') || '<span class="m">None</span>';
-  s4(pnl(`<div>${lbl('Role Transitions')}<h2>Career Switch Pathways</h2></div>` + d('g2', sw.map((x) => {
-   const cf = mr(Number(x.confidence || 0) * 100);
-   return crd(bet(`<strong class="m">${esc(x.domain)}</strong>`, tag(`${esc(x.feasibility)} Feasibility`, x.feasibility === 'High' ? 't-pass' : 't-warn'))
-    + `<div>${bet(lbl('Match'), `<span class="m">${cf}%</span>`)}${mtr(cf)}</div>
+  const careerBody = !S.domainData
+   ? (S.predictionError ? d('alrt t-fail', `${I.alert(16)}<span>${esc(S.predictionError)}</span>`) : d('m', 'Loading...'))
+   : (sw.length ? d('g2', sw.map((x) => {
+    const cf = mr(Number(x.confidence || 0) * 100);
+    return crd(bet(`<strong class="m">${esc(x.domain)}</strong>`, tag(`${esc(x.feasibility)} Feasibility`, x.feasibility === 'High' ? 't-pass' : 't-warn'))
+     + `<div>${bet(lbl('Match'), `<span class="m">${cf}%</span>`)}${mtr(cf)}</div>
 <div>${lbl('Overlapping Skills', 'pass')}${d('row', skT(x.overlap_skills, 't-pass'))}</div>
 <div>${lbl('Missing Skills', 'acc')}${d('row', skT(x.missing_skills, 't-warn'))}</div>`, 1);
-  }).join('') || d('m', 'Loading...'))));
+   }).join('')) : d('m mu', 'No switch pathways available.'));
+  s4(pnl(`<div>${lbl('Role Transitions')}<h2>Career Switch Pathways</h2></div>` + careerBody));
  } else if (S.activeModule === 'salary') {
-  const sal = S.salaryData, opts = [['fresher', 'Fresher (0-1 yrs)'], ['mid', 'Mid-Level (2-5 yrs)'], ['senior', 'Senior (5+ yrs)']]
+  const sal = S.salaryData, opts = [['fresher', 'Fresher (0-1 yrs)'], ['early_career', 'Early Career (1-3 yrs)'], ['mid_level', 'Mid-Level (3-6 yrs)']]
    .map(([v, t]) => `<option value="${v}" ${S.experienceTier === v ? 'selected' : ''}>${t}</option>`).join('');
   const bar = wll(`<label for="exp-tier-select" class="lbl">Experience Tier</label><select id="exp-tier-select" class="sel m">${opts}</select>`, 'bet');
-  if (!sal) { s4(pnl(`${bar}<div class="m">Calculating...</div>`)); return; }
+  const salErr = S.salaryError || S.predictionError;
+  if (!sal) { s4(pnl(bar + (salErr ? d('alrt t-fail', `${I.alert(16)}<span>${esc(salErr)}</span>`) : '<div class="m">Calculating...</div>'))); return; }
   const { predicted_lpa: lpa, salary_range: sr, college_tier: ct, factors } = sal;
   if (sal.is_unemployed || (lpa != null && Number(lpa) < 3.0) || score < 10.0) {
    s4(pnl(bar + d('alrt t-fail', `${I.alert(18)}<div><strong class="m">Placement Employability Gate — Unemployed</strong> `
@@ -1152,7 +1180,7 @@ const handleReset = () => {
  stopTimer();
  clearTimeout(fallbackTimer); fallbackTimer = null;
  purgeAssessment(S.session?.session_id);
- Object.assign(S, initState({ userId: S.userId, isDemoMode: S.isDemoMode, demoReason: S.demoReason }));
+ Object.assign(S, initState({ userId: S.userId, isDemoMode: S.isDemoMode, demoReason: S.demoReason, clockOffsetMs: S.clockOffsetMs }));
  goToStep(1);
  patchHeader();
  showToast('Started fresh session', 'info');
@@ -1224,9 +1252,12 @@ const bindEvents = () => {
   if (t.id === 'resume-file-input' && t.files?.[0]) validateFile(t.files[0]);
   else if (t.id === 'exp-tier-select') {
    S.experienceTier = t.value;
+   S.salaryError = ''; S.salaryData = null;
    const m = getStage4Metrics();
-   S.salaryData = await fetchSalary(m);
    patchStage4Module(m);
+   try { S.salaryData = await fetchSalary(m); }
+   catch (err) { S.salaryError = err?.detail || err?.message || 'Salary prediction unavailable.'; }
+   if (S.currentStep === 4) patchStage4Module(m);
   }
  });
  on('keydown', (e) => {
@@ -1279,6 +1310,7 @@ const boot = async () => {
  window.ResuAuth?.attachApi(api);
  window.ResuAuth?.bindActions(ACTIONS, { $, S, api, renderLoginGateway, patchHeader, renderStepper, renderStage, showToast, stopTimer, resetSessionState });
  window.addEventListener('pagehide', () => { if (S.session?.session_id) saveAssessment(); });
+ window.addEventListener('resize', syncStickyOffsets);
  bindEvents();
  try {
   const h = await api.checkHealth();

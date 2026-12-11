@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException
+from pymongo.errors import PyMongoError
 
 from .db import AuthStore
 from .mailer import EmailProvider
@@ -35,8 +36,13 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _as_aware(dt: Optional[datetime]) -> Optional[datetime]:
-    if dt is None:
+def _as_aware(dt: Any) -> Optional[datetime]:
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt)
+        except ValueError:
+            return None
+    if not isinstance(dt, datetime):
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
@@ -333,6 +339,8 @@ class AuthService:
 
         new_idle = min(abs_exp, now + timedelta(minutes=IDLE_TIMEOUT_MINUTES))
         self.store.touch_session(s_hash, now, new_idle)
+        sess["last_seen_at"] = now
+        sess["idle_expires_at"] = new_idle
         return user, sess
 
     def verify_csrf(self, sess: dict[str, Any], csrf_header: Optional[str], csrf_cookie: Optional[str]) -> None:
@@ -397,7 +405,7 @@ class AuthService:
         return {"message": "Confirmation sent to the new email and security alert sent to your current email."}
 
     def confirm_email_change(self, user: dict[str, Any], raw_session: str, token: str, ip: str) -> dict[str, Any]:
-        tok = self.store.redeem_by_hash_atomic("email_change", hash_secret(token))
+        tok = self.store.redeem_by_hash_atomic("email_change", hash_secret(token), user_id=user["_id"])
         if not tok or tok.get("user_id") != user["_id"]:
             raise HTTPException(status_code=400, detail="Invalid or expired email change token.")
 
@@ -410,12 +418,19 @@ class AuthService:
         if not self.store.update_user_email(user["_id"], new_raw, new_canonical):
             raise HTTPException(status_code=409, detail="Could not update email address.")
 
-        # Rotate session ID after email change
-        self.store.delete_session(hash_secret(raw_session))
+        # Rotate session ID and revoke all other sessions after email change
+        self.store.delete_all_user_sessions(user["_id"])
         new_sess = self._issue_new_session(user["_id"], new_canonical)
         log_auth_event("email_change_confirmed", email=new_canonical, ip=ip)
         return {"email": new_raw, "email_masked": mask_email(new_raw), **new_sess}
 
-    def delete_account(self, user: dict[str, Any], ip: str) -> None:
+    def delete_account(self, user: dict[str, Any], sess: dict[str, Any], ip: str) -> None:
+        now = _utcnow()
+        created_at = _as_aware(sess.get("created_at"))
+        if not created_at or (now - created_at) > timedelta(minutes=REAUTH_WINDOW_MINUTES):
+            raise HTTPException(status_code=403, detail="Fresh re-authentication required before deleting account.")
+        try:
+            self.store.delete_user_and_sessions(user["_id"], email_canonical=user.get("email_canonical"))
+        except PyMongoError:
+            raise HTTPException(status_code=503, detail="Database unavailable; account deletion aborted.")
         log_auth_event("account_deleted", email=user.get("email_canonical", ""), ip=ip)
-        self.store.delete_user_and_sessions(user["_id"])

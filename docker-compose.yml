@@ -10,7 +10,6 @@ services:
       - ./static:/app/static
       - ./main.py:/app/main.py
       - ./ml-services:/app/ml-services
-      - ./frontend:/app/frontend
     env_file:
       - .env
     restart: unless-stopped

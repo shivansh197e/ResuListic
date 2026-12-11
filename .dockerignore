@@ -6,22 +6,26 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Git & IDE metadata
+# Git, CI & IDE metadata
 .git/
 .gitignore
+.github/
 .vscode/
 .idea/
 .agents/
 
-# Large local datasets & temporary uploads
+# Large local datasets, tests & temporary uploads
 datasets/*.zip
 datasets/*.json
 datasets/job prediction dataset/data/
 ml-services/data/test_resumes/
+tests/
 *.pdf
 cloudflared.exe
 temp_uploads/*
-frontend/node_modules/
 
-# Environment secrets (passed at runtime via --env-file or docker-compose)
+# Environment secrets & TLS keys (passed at runtime via --env-file or docker-compose)
 .env
+.env.*
+*.pem
+*.key

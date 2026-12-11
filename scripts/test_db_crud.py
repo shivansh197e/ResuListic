@@ -7,6 +7,7 @@ import os
 import sys
 import socket
 import datetime
+from urllib.parse import urlparse
 import certifi
 from dotenv import load_dotenv
 from pymongo import MongoClient
@@ -14,6 +15,22 @@ from pymongo.errors import ServerSelectionTimeoutError
 
 load_dotenv()
 uri = os.getenv("MONGODB_URI")
+
+
+def _extract_tcp_target(mongo_uri: str) -> tuple[str | None, int]:
+    """Extract primary (host, port) from a standard mongodb:// URI."""
+    parsed = urlparse(mongo_uri)
+    authority = parsed.netloc.rsplit("@", 1)[-1].split(",", 1)[0].strip()
+    if not authority:
+        return None, 27017
+    if authority.startswith("["):
+        host, _, rest = authority[1:].partition("]")
+        port = int(rest[1:]) if rest.startswith(":") and rest[1:].isdigit() else 27017
+        return host, port
+    host, sep, port_str = authority.partition(":")
+    port = int(port_str) if sep and port_str.isdigit() else 27017
+    return host or None, port
+
 
 def run_db_healthcheck():
     print("=" * 65)
@@ -24,24 +41,29 @@ def run_db_healthcheck():
         print("[ERROR] MONGODB_URI not found in .env file.")
         return False
 
-    # 1. TCP Route Check
-    host = "ac-vdwafey-shard-00-00.qlfcuc9.mongodb.net"
-    port = 27017
-    print(f"\n[1/4] Checking TCP connection to Atlas ({host}:{port})...")
-    try:
-        sock = socket.create_connection((host, port), timeout=5)
-        print("      -> TCP Route OK (Port 27017 reachable).")
-        sock.close()
-    except Exception as e:
-        print(f"      -> TCP Route FAILED: {e}")
-        return False
+    # 1. Dynamic TCP Route Check (standard mongodb:// URIs; SRV clusters resolve dynamically in step 2)
+    if uri.startswith("mongodb+srv://"):
+        print("\n[1/4] Detected mongodb+srv:// URI; verifying SRV & TLS connectivity via MongoClient...")
+    else:
+        host, port = _extract_tcp_target(uri)
+        if not host:
+            print("[ERROR] Could not parse target host from MONGODB_URI.")
+            return False
+        print(f"\n[1/4] Checking TCP connection to MongoDB ({host}:{port})...")
+        try:
+            with socket.create_connection((host, port), timeout=5):
+                print(f"      -> TCP Route OK (Port {port} reachable).")
+        except Exception as e:
+            print(f"      -> TCP Route FAILED: {e}")
+            return False
 
-    # 2. PyMongo TLS Handshake
+    # 2. PyMongo TLS Handshake & Admin Ping
     print("\n[2/4] Authenticating & Handshaking via TLS (using certifi CAs)...")
     try:
         client = MongoClient(uri, tlsCAFile=certifi.where(), serverSelectionTimeoutMS=5000)
+        client.admin.command("ping")
         info = client.server_info()
-        print(f"      -> SUCCESS! Connected to MongoDB Atlas v{info.get('version')}")
+        print(f"      -> SUCCESS! Connected to MongoDB v{info.get('version')}")
     except ServerSelectionTimeoutError as e:
         print("      -> CONNECTION REJECTED BY ATLAS FIREWALL / GATEWAY")
         print(f"         Error detail: {str(e)[:250]}...")
